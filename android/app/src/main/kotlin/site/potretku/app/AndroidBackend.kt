@@ -30,7 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import site.potretku.core.Library
+import site.potretku.core.PhotoIndex
 import site.potretku.core.Meta
 import site.potretku.core.MetaRow
 import site.potretku.core.PendingMeta
@@ -58,7 +58,7 @@ private typealias CoreSource = site.potretku.core.Source
 
 /** Menghubungkan tampilan dengan inti Rust, MediaStore, dan konfirmasi dari Android. */
 class AndroidBackend(private val context: Context) : Backend {
-    private val library = Library.open(context.getDatabasePath("indeks.db").also { it.parentFile?.mkdirs() }.path)
+    private val library = PhotoIndex.open(context.getDatabasePath("indeks.db").also { it.parentFile?.mkdirs() }.path)
     override val images = AndroidImages(context, library)
     override val revision = mutableIntStateOf(0)
     override val access = mutableStateOf(Permissions.access(context))

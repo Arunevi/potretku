@@ -11,11 +11,11 @@ import android.provider.MediaStore.Files.FileColumns
 import android.provider.MediaStore.MediaColumns
 import java.time.Instant
 import java.time.ZoneId
-import site.potretku.core.Library
+import site.potretku.core.PhotoIndex
 import site.potretku.core.MediaItem
 
 /** Menyalin daftar foto dari Android ke indeks. File fotonya sendiri tidak disentuh. */
-class MediaScanner(private val context: Context, private val library: Library) {
+class MediaScanner(private val context: Context, private val library: PhotoIndex) {
     private val resolver: ContentResolver = context.contentResolver
     private val files: Uri = MediaStore.Files.getContentUri("external")
     private val onlyMedia = "${FileColumns.MEDIA_TYPE} IN (${FileColumns.MEDIA_TYPE_IMAGE}, ${FileColumns.MEDIA_TYPE_VIDEO})"

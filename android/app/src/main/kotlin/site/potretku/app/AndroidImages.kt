@@ -28,7 +28,7 @@ import kotlin.math.min
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
-import site.potretku.core.Library
+import site.potretku.core.PhotoIndex
 import site.potretku.ui.ImageSource
 import site.potretku.ui.Thumb
 import site.potretku.ui.ThumbSize
@@ -40,7 +40,7 @@ import site.potretku.ui.ThumbSize
  * sudah lewat tidak ikut ditunggu. Gambar kecil disimpan sendiri supaya tampilan Tahun tidak perlu
  * membuka ribuan file.
  */
-class AndroidImages(context: Context, private val library: Library) : ImageSource {
+class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSource {
     private val resolver: ContentResolver = context.contentResolver
     override val tick = mutableIntStateOf(0)
     private val main = Handler(Looper.getMainLooper())

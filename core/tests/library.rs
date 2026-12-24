@@ -34,10 +34,10 @@ impl Drop for Temp {
     }
 }
 
-fn library(name: &str) -> (std::sync::Arc<Library>, Temp) {
+fn library(name: &str) -> (std::sync::Arc<PhotoIndex>, Temp) {
     let dir = std::env::temp_dir().join(format!("potretku-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    (Library::open(dir.join("indeks.db").to_string_lossy().into_owned()).unwrap(), Temp(dir))
+    (PhotoIndex::open(dir.join("indeks.db").to_string_lossy().into_owned()).unwrap(), Temp(dir))
 }
 
 fn ids(packed: &[u8]) -> Vec<i64> {
@@ -166,11 +166,11 @@ fn buka_lagi() {
     let _t = Temp(dir.clone());
     let path = dir.join("i.db").to_string_lossy().into_owned();
     {
-        let l = Library::open(path.clone()).unwrap();
+        let l = PhotoIndex::open(path.clone()).unwrap();
         l.upsert(vec![item(1, DAY)]).unwrap();
         l.set_setting("tema".into(), "gelap".into()).unwrap();
     }
-    let l = Library::open(path).unwrap();
+    let l = PhotoIndex::open(path).unwrap();
     assert_eq!(ids(&l.timeline(Source::All).unwrap()), vec![1]);
     assert_eq!(l.setting("tema".into()).unwrap().as_deref(), Some("gelap"));
 }

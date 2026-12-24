@@ -203,7 +203,7 @@ pub struct Suggestion {
 }
 
 #[derive(uniffi::Object)]
-pub struct Library {
+pub struct PhotoIndex {
     writer: Mutex<Connection>,
     /// Koneksi baca terpisah, supaya layar tidak menunggu pemindaian.
     reader: Mutex<Connection>,
@@ -230,7 +230,7 @@ const SHOWN: &str = "p.gone = 0 AND p.trashed = 0 AND p.bucket_id NOT IN (SELECT
 const PRESENT: &str = "p.gone = 0 AND p.trashed = 0";
 
 #[uniffi::export]
-impl Library {
+impl PhotoIndex {
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>> {
         let mut c = connect(&path)?;

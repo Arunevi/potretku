@@ -59,3 +59,32 @@ jobs:
         with:
           name: uji
           path: android/app/build/outputs/apk/release/*.apk
+
+  emulator:
+    name: Uji di emulator
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: uji
+          path: apk
+      - name: Nyalakan emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$PATH" | tr ':' '\n' | grep "$ANDROID_HOME" >> "$GITHUB_PATH"
+          python3 -m pip install --quiet pillow
+          (yes || true) | sdkmanager --install emulator "system-images;android-35;google_apis;x86_64" > /dev/null
+          echo no | avdmanager create avd -n uji -k "system-images;android-35;google_apis;x86_64" -d pixel_6
+          nohup emulator -avd uji -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 -partition-size 8192 > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
+          adb shell settings put global window_animation_scale 1
+      - name: Pakai aplikasinya dengan ribuan foto
+        run: alat/uji_emulator.sh "$(ls apk/*.apk | head -1)" hasil 6000
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gambar-emulator
+          path: hasil
