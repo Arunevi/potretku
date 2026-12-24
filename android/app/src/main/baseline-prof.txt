@@ -1,0 +1,6 @@
+HSPLsite/potretku/app/**->**(**)**
+HSPLsite/potretku/ui/**->**(**)**
+HSPLsite/potretku/core/**->**(**)**
+Lsite/potretku/app/**;
+Lsite/potretku/ui/**;
+Lsite/potretku/core/**;
