@@ -400,7 +400,7 @@ private suspend fun PointerInputScope.viewerGestures(state: ViewerState) {
         val down = awaitFirstDown(requireUnconsumed = false)
         if (state.closing) {
             state.reopen()
-            while (awaitPointerEvent().changes.any { it.pressed }) Unit
+            do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed })
             return@awaitEachGesture
         }
         state.holdPage()

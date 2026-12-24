@@ -59,8 +59,17 @@ fun scenes(out: File, images: SampleImages): Map<String, () -> Stage> = mapOf(
         app.pick(Tab.Places); repeat(30) { Thread.sleep(15); s.frames(1) }; s.shot("peta-1")
         s.pinch(200f, 380f, 120f, 300f, 14) { if (it % 5 == 0) s.shot("peta-2-$it") }; repeat(50) { Thread.sleep(12); s.frames(1) }; s.shot("peta-3")
         app.mapTarget = -6.9 to 107.6; repeat(120) { Thread.sleep(8); s.frames(1) }; s.shot("peta-4")
-        s.tap(196f, 436f); repeat(70) { Thread.sleep(8); s.frames(1) }; s.shot("peta-5")
+        s.tap(187f, 470f); repeat(70) { Thread.sleep(8); s.frames(1) }; s.shot("peta-5")
         app.changeTheme(ThemeChoice.Dark); repeat(40) { Thread.sleep(8); s.frames(1) }; s.shot("peta-6")
+        s
+    },
+    "sisa" to {
+        val (s, app) = whole(out, images)
+        s.drag(100f, 300f, 330f, 420f, 8, hold = 40); s.frames(30); s.shot("sisa-1-pilih")
+        app.back(); s.frames(20)
+        app.push(Route.Search); s.frames(40); s.tap(60f, 335f); repeat(50) { Thread.sleep(10); s.frames(1) }; s.shot("sisa-2-hasil")
+        app.back(); s.frames(40); app.push(Route.Grid(Source.Trash, "Sampah")); s.frames(50); s.shot("sisa-3-sampah")
+        app.back(); s.frames(40); s.tap(80f, 390f); s.frames(40); s.shot("sisa-4-lihat")
         s
     },
     "gelap" to {

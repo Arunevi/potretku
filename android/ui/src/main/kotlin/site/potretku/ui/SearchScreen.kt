@@ -126,8 +126,11 @@ fun SearchScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
                 }
                 if (years.isNotEmpty()) {
                     Label("Tahun", type(18.sp, 800), Modifier.padding(start = 18.dp, top = 26.dp, bottom = 12.dp))
-                    FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(10.dp)) {
-                        for (s in years) YearTile(b.images, s) { fill(s.query) }
+                    Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
+                        for (row in years.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            for (s in row) YearTile(b.images, s, Modifier.weight(1f)) { fill(s.query) }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
                 }
             }
@@ -187,8 +190,8 @@ fun ChipView(text: String, glyph: Glyph, on: Boolean = false, onClick: () -> Uni
 }
 
 @Composable
-private fun YearTile(images: ImageSource, s: Suggestion, onClick: () -> Unit) {
-    Box(Modifier.press(s.label, onClick = onClick).size(108.dp, 78.dp)) {
+private fun YearTile(images: ImageSource, s: Suggestion, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.press(s.label, onClick = onClick).height(78.dp)) {
         Cover(images, s.cover, Modifier.fillMaxSize(), 18.dp)
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(androidx.compose.ui.graphics.Color(0x59000000)), Alignment.Center) {
             Label(s.label, type(19.sp, 800, androidx.compose.ui.graphics.Color.White))

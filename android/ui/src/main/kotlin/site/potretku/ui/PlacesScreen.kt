@@ -229,8 +229,9 @@ private fun MapCanvas(map: MapState, data: MapData, images: ImageSource, modifie
         if (map.size.width == 0f) return@Canvas
         tiles.draw(this, map.x, map.y, map.world)
         with(drawer) {
+            place()
             labels()
-            markers()
+            pins()
         }
     }
 }
@@ -268,14 +269,35 @@ private class MapDrawer(val map: MapState, val data: MapData, val images: ImageS
             val a = ((map.zoom - l.zoom) / 0.5 + 0.55).toFloat().coerceIn(0.25f, 1f) * if (l.country) 0.85f else 1f
             val m = get(l.text, if (l.country) country else city)
             val o = if (l.country) Offset(at.x - m.size.width / 2, at.y - m.size.height / 2) else Offset(at.x + 7 * density, at.y - m.size.height / 2)
-            drawText(m, p.land, o, a * 0.9f, drawStyle = halo)
-            drawText(m, topLeft = o, alpha = a)
-            if (!l.country) drawCircle(p.ink2, 2.2f * density, at, a)
+            val free = clear(if (l.country) o.x else at.x - 3 * density, o.y, o.x + m.size.width, o.y + m.size.height)
+            if (free == 0f) continue
+            drawText(m, p.land, o, a * free * 0.9f, drawStyle = halo)
+            drawText(m, topLeft = o, alpha = a * free)
+            if (!l.country) drawCircle(p.ink2, 2.2f * density, at, a * free)
         }
     }
 
-    fun DrawScope.markers() {
+    /** Nama yang tertutup foto disembunyikan, dan memudar saat fotonya mendekat. */
+    private fun DrawScope.clear(x0: Float, y0: Float, x1: Float, y1: Float): Float {
+        var gap = Float.MAX_VALUE
+        for (n in pins) {
+            val r = n.at
+            gap = minOf(gap, maxOf(maxOf(r.left - x1, x0 - r.right), maxOf(r.top - y1, y0 - r.bottom)))
+        }
+        return ((gap - 2 * density) / (6 * density)).coerceIn(0f, 1f)
+    }
+
+    private class Pin(val cover: Long, val count: Int, val at: Rect, val alpha: Float)
+
+    private val pins = ArrayList<Pin>()
+
+    fun DrawScope.pins() {
         images.tick.value
+        for (n in pins) pin(n.cover, n.count, n.at, n.alpha)
+    }
+
+    fun DrawScope.place() {
+        pins.clear()
         shown.clear()
         val levels = map.tree.levels
         val t = map.split
@@ -304,7 +326,7 @@ private class MapDrawer(val map: MapState, val data: MapData, val images: ImageS
             val grow = if (fine != null && !main) 0.55f + 0.45f * t.coerceIn(0f, 1.1f) else 1f
             val s = side * grow * if (count > 1) 1f else 0.86f
             val r = Rect(at.x - s / 2, at.y - s / 2, at.x + s / 2, at.y + s / 2)
-            pin(l.cover[i], count, r, if (fine != null && !main) (t * 2f).coerceIn(0f, 1f) else 1f)
+            pins += Pin(l.cover[i], count, r, if (fine != null && !main) (t * 2f).coerceIn(0f, 1f) else 1f)
             covers += l.cover[i]
             if (fine == null) shown += r to Group(emptyList(), l.x[i], l.y[i]).also { index[it] = i }
         }

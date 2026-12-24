@@ -80,6 +80,10 @@ class MapData(private val bytes: ByteArray) {
             val y = b.getInt() / Q
             val n = ByteArray(b.get().toInt() and 0xFF).also(b::get)
             PlaceLabel(String(n, Charsets.UTF_8), x, y, zoom, country)
+        }.let { all ->
+            // Pulau jauh ikut membawa nama negaranya, misalnya "Australia" di selatan Jawa. Cukup satu nama per negara.
+            val main = all.filter { it.country }.groupBy { it.text }.mapValues { e -> e.value.minBy { it.zoom } }
+            all.filter { !it.country || main[it.text] === it }
         }
     }
 
