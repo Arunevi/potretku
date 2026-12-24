@@ -34,6 +34,7 @@ data class Palette(
     val accentSoft: Color,
     val danger: Color,
     val blank: Color,
+    val knob: Color,
 )
 
 val LightPalette = Palette(
@@ -51,14 +52,15 @@ val LightPalette = Palette(
     accentSoft = Color(0xFFE6EDFF),
     danger = Color(0xFFD13438),
     blank = Color(0xFFE9E8E4),
+    knob = Color(0xFFFFFFFF),
 )
 
 val DarkPalette = Palette(
     dark = true,
     background = Color(0xFF0E0F11),
     surface = Color(0xFF17181B),
-    raised = Color(0xFF1F2024),
-    field = Color(0xFF202126),
+    raised = Color(0xFF1B1C1F),
+    field = Color(0xFF292A2F),
     ink = Color(0xFFF3F3F1),
     ink2 = Color(0xFFA5A6AC),
     ink3 = Color(0xFF6E7077),
@@ -68,6 +70,7 @@ val DarkPalette = Palette(
     accentSoft = Color(0xFF1D2B52),
     danger = Color(0xFFFF7A78),
     blank = Color(0xFF26272B),
+    knob = Color(0xFF45464E),
 )
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
