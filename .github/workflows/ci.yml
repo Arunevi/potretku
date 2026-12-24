@@ -1,0 +1,17 @@
+name: CI
+on:
+  push:
+    branches: ["dev/**", main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  cek:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          uname -a; nproc; free -g; ls -la /dev/kvm; echo $ANDROID_HOME; ls $ANDROID_HOME $ANDROID_HOME/platforms $ANDROID_HOME/build-tools $ANDROID_HOME/ndk; java -version; rustc --version; ls /usr/lib/jvm; gradle --version
+          curl -s https://dl.google.com/dl/android/maven2/androidx/compose/compose-bom/maven-metadata.xml | tail -12
+          curl -s https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/maven-metadata.xml | tail -30
+          for m in androidx/media3/media3-exoplayer androidx/navigation/navigation-compose androidx/activity/activity-compose androidx/core/core-ktx androidx/lifecycle/lifecycle-viewmodel-compose androidx/exifinterface/exifinterface androidx/work/work-runtime-ktx androidx/datastore/datastore-preferences androidx/profileinstaller/profileinstaller androidx/benchmark/benchmark-macro-junit4 androidx/compose/material3/material3; do echo "$m $(curl -s https://dl.google.com/dl/android/maven2/$m/maven-metadata.xml | grep -E '<release>')"; done
