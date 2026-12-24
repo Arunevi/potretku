@@ -73,6 +73,8 @@ fun PhotoGrid(
     topPad: Int = 0,
     bottomPad: Int = 0,
     selectable: Boolean = true,
+    /** Isi yang menumpang di atas grid. Menyeretnya tetap menggulir grid. */
+    overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
     onOpen: (Int) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -96,7 +98,7 @@ fun PhotoGrid(
     state.reduceMotion = LocalReduceMotion.current
     painter.reduce = state.reduceMotion
 
-    LaunchedEffect(selection.ids) { painter.select(selection.ids) }
+    LaunchedEffect(selection.ids, selection.active) { painter.select(selection.ids, selection.active) }
     LaunchedEffect(painter) {
         // Jam untuk pudar masuk dan pilihan. Diam kalau tidak ada yang bergerak.
         while (true) {
@@ -116,6 +118,7 @@ fun PhotoGrid(
             .semantics { contentDescription = "Foto, ${state.timeline.size} buah" },
     ) {
         Canvas(Modifier.fillMaxSize()) { with(painter) { paint() } }
+        overlay()
     }
 }
 
@@ -150,7 +153,8 @@ private class GridPainter(val state: GridState, val images: ImageSource) {
     private var wantedKey = 0L
     private val wake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
-    fun select(ids: Set<Long>) {
+    fun select(ids: Set<Long>, active: Boolean) {
+        picking = active
         for (id in ids) if (id !in target) picked.putIfAbsent(id, 0f)
         target = ids
         clock++
@@ -158,9 +162,10 @@ private class GridPainter(val state: GridState, val images: ImageSource) {
     }
 
     suspend fun awaitWork() {
-        if (arrived.isEmpty() && picked.none { (id, v) -> v != if (id in target) 1f else 0f } && selecting == (if (target.isEmpty()) 0f else 1f)) wake.receive()
+        if (arrived.isEmpty() && picked.none { (id, v) -> v != if (id in target) 1f else 0f } && selecting == (if (picking) 1f else 0f)) wake.receive()
     }
 
+    private var picking = false
     private var selecting = 0f
     private var last = 0L
 
@@ -168,7 +173,7 @@ private class GridPainter(val state: GridState, val images: ImageSource) {
         val dt = if (last == 0L || now - last > 100_000_000L) 0.016f else (now - last) / 1e9f
         last = now
         val step = if (reduce) 1f else dt / 0.17f
-        val end = if (target.isEmpty()) 0f else 1f
+        val end = if (picking) 1f else 0f
         selecting = approach(selecting, end, step)
         val it = picked.entries.iterator()
         while (it.hasNext()) {

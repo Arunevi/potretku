@@ -21,7 +21,7 @@ fun scenes(out: File, images: SampleImages): Map<String, () -> Stage> = mapOf(
                 val scope = rememberCoroutineScope()
                 g = remember { GridState(scope).also { it.submit(t) } }
                 Box(Modifier.fillMaxSize().background(palette.background)) {
-                    PhotoGrid(g, images, sel, GridLabels(TODAY, PLACES), topPad = 240, bottomPad = 300) {}
+                    PhotoGrid(g, images, sel, GridLabels(TODAY, PLACES), topPad = 240, bottomPad = 300, overlay = {}) {}
                 }
             }
         }
@@ -59,8 +59,17 @@ fun scenes(out: File, images: SampleImages): Map<String, () -> Stage> = mapOf(
         app.pick(Tab.Places); repeat(30) { Thread.sleep(15); s.frames(1) }; s.shot("peta-1")
         s.pinch(200f, 380f, 120f, 300f, 14) { if (it % 5 == 0) s.shot("peta-2-$it") }; repeat(50) { Thread.sleep(12); s.frames(1) }; s.shot("peta-3")
         app.mapTarget = -6.9 to 107.6; repeat(120) { Thread.sleep(8); s.frames(1) }; s.shot("peta-4")
-        s.tap(187f, 470f); repeat(70) { Thread.sleep(8); s.frames(1) }; s.shot("peta-5")
-        app.changeTheme(ThemeChoice.Dark); repeat(40) { Thread.sleep(8); s.frames(1) }; s.shot("peta-6")
+        app.overlays.toast = null
+        s.tap(195f, 330f); repeat(70) { Thread.sleep(8); s.frames(1) }; s.shot("peta-5")
+app.changeTheme(ThemeChoice.Dark); repeat(40) { Thread.sleep(8); s.frames(1) }; s.shot("peta-6")
+        s
+    },
+    "jalan" to {
+        val (s, app) = whole(out, images)
+        app.pick(Tab.Places); repeat(40) { Thread.sleep(15); s.frames(1) }
+        s.tap(50f, 118f); repeat(150) { Thread.sleep(8); s.frames(1) }; s.shot("peta-7-jalan")
+        s.tap(60f, 118f); repeat(30) { s.frames(1) }; s.tap(355f, 250f); repeat(20) { s.frames(1) }; s.tap(355f, 206f); repeat(100) { Thread.sleep(8); s.frames(1) }; s.shot("peta-8-jejak")
+        s.drag(20f, 553f, 190f, 553f, 8); repeat(40) { Thread.sleep(8); s.frames(1) }; s.shot("peta-9-rentang")
         s
     },
     "sisa" to {
@@ -70,6 +79,39 @@ fun scenes(out: File, images: SampleImages): Map<String, () -> Stage> = mapOf(
         app.push(Route.Search); s.frames(40); s.tap(60f, 335f); repeat(50) { Thread.sleep(10); s.frames(1) }; s.shot("sisa-2-hasil")
         app.back(); s.frames(40); app.push(Route.Grid(Source.Trash, "Sampah")); s.frames(50); s.shot("sisa-3-sampah")
         app.back(); s.frames(40); s.tap(80f, 390f); s.frames(40); s.shot("sisa-4-lihat")
+        s
+    },
+    "baru" to {
+        val (s, app) = whole(out, images)
+        fun run(n: Int) = repeat(n) { Thread.sleep(8); s.frames(1) }
+        run(20)
+        s.tap(80f, 200f); run(8); s.shot("baru-01-cerita-buka"); run(60); s.shot("baru-02-cerita"); app.back(); run(40)
+        s.tap(352f, 62f); run(20); s.shot("baru-03-menu"); app.back(); run(20)
+        jumpSheet(app, app.grids[Source.All]!!); run(40); s.shot("baru-04-lompat"); app.back(); run(30)
+        app.pick(Tab.Albums); run(20); s.shot("baru-05-album")
+        s.tap(100f, 460f); run(5); s.shot("baru-06-terbang"); run(60); s.shot("baru-07-sampul"); app.back(); run(6); s.shot("baru-08-pulang"); run(40)
+        newAlbumSheet(app); run(30); app.back(); run(30)
+        smartSheet(app, null); run(50); s.tap(60f, 330f); run(50); s.shot("baru-09-pintar"); app.back(); run(40)
+        app.push(Route.PickFor(2, "Liburan Bali")); run(50); s.tap(80f, 200f); s.tap(200f, 200f); run(40); s.shot("baru-10-isi"); app.back(); run(40)
+        app.push(Route.Locked); run(40); s.shot("baru-11-kunci"); app.back(); run(40)
+        app.push(Route.Similar); run(50); s.shot("baru-12-mirip"); app.back(); run(40)
+        s
+    },
+    "olah" to {
+        val (s, app) = whole(out, images)
+        fun run(n: Int) = repeat(n) { Thread.sleep(8); s.frames(1) }
+        run(20)
+        val g = app.grids[Source.All]!!
+        val i = (0 until g.timeline.size).first { !g.timeline.isVideo(it) }
+        app.openViewer(g, i, 0f, 0f, false); run(50); s.shot("olah-1-lihat")
+        app.viewer!!.showInfo(true); run(50); s.shot("olah-2-info"); app.viewer!!.showInfo(false); run(30)
+        shareSheet(app, listOf(g.timeline.ids[i])); run(40); s.shot("olah-3-bagi"); app.back(); run(30)
+        dateSheet(app, listOf(g.timeline.ids[i])); run(40); s.shot("olah-4-tanggal"); app.back(); run(30)
+        placeSheet(app, listOf(g.timeline.ids[i])); run(40); s.shot("olah-5-lokasi"); app.back(); run(30)
+        app.edit(g.timeline.ids[i]); run(60); s.shot("olah-6-atur")
+        s.tap(195f, 790f); run(40); s.tap(210f, 640f); run(30); s.shot("olah-7-filter")
+        s.tap(320f, 790f); run(40); s.tap(200f, 630f); run(30); app.editing!!.let { it.edit = it.edit.copy(tilt = 8f) }; run(30); s.shot("olah-8-potong")
+        app.changeTheme(ThemeChoice.Dark); run(20); s.shot("olah-9-gelap")
         s
     },
     "gelap" to {
@@ -99,6 +141,6 @@ fun info(t: Timeline, id: Long): PhotoInfo {
     val i = t.indexOf(id)
     return PhotoInfo(
         id, "IMG_20261224_101530.jpg", "DCIM/Camera/", "Camera", "image/jpeg", 4_812_331, 4000, 3000, 12_000, t.days[i] * 86_400L + 36_930, t.isVideo(i), t.isFavorite(i),
-        t.isMotion(i), -6.9, 107.6, PLACES[t.places[i]], "Jawa Barat", "Indonesia", "POCO F5", null, listOf("f/1,8", "1/120 dtk", "ISO 200", "5,6 mm"), listOf("Keluarga"),
+        t.isMotion(i), -6.9, 107.6, PLACES[t.places[i]], "Jawa Barat", "Indonesia", "POCO F5", null, listOf("f/1,8", "1/120 dtk", "ISO 200", "5,6 mm"), listOf(1L to "Keluarga"),
     )
 }

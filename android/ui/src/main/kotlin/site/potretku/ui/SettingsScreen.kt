@@ -58,7 +58,13 @@ fun SettingsScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
                 ListRow("Kurangi gerakan", sub = "Layar berpindah tanpa animasi", glyph = Glyph.Motion, onClick = { app.changeCalm(!app.calm) }) {
                     Toggle(app.calm, app::changeCalm, "Kurangi gerakan")
                 }
+                ListRow("Kilas balik di atas Foto", sub = "Perjalanan dan hari lama yang layak dilihat lagi", glyph = Glyph.Calendar, onClick = { app.changeMemories(!app.memories) }) {
+                    Toggle(app.memories, app::changeMemories, "Kilas balik di atas Foto")
+                }
                 ListRow("Folder yang ditampilkan", sub = "Pilih folder yang muncul di layar Foto", glyph = Glyph.Folder, onClick = { app.push(Route.Folders) }) { GlyphIcon(Glyph.Forward, p.ink3, 18.dp) }
+            }
+            Group("Rapikan") {
+                ListRow("Foto mirip", sub = "Pilih yang terbaik dari jepretan beruntun", glyph = Glyph.Twins, onClick = { app.push(Route.Similar) }) { GlyphIcon(Glyph.Forward, p.ink3, 18.dp) }
             }
             Group("Izin") {
                 val a = b.access.value

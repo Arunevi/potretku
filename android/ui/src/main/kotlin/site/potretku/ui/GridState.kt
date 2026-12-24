@@ -28,7 +28,10 @@ import kotlinx.coroutines.launch
 @Stable
 class Selection {
     var ids by mutableStateOf<Set<Long>>(emptySet())
-    val active get() = ids.isNotEmpty()
+
+    /** Mode memilih sudah dibuka walau belum ada yang dipilih. */
+    var forced by mutableStateOf(false)
+    val active get() = forced || ids.isNotEmpty()
 
     fun toggle(id: Long) {
         ids = if (id in ids) ids - id else ids + id
@@ -36,6 +39,7 @@ class Selection {
 
     fun clear() {
         ids = emptySet()
+        forced = false
     }
 }
 

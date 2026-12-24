@@ -40,7 +40,16 @@ interface Backend {
     suspend fun places(): List<PlaceInfo>
     suspend fun search(query: String): SearchOutcome
     suspend fun suggestions(): List<Suggestion>
-    suspend fun mapTree(): MapTree
+    /** Hanya foto yang diambil dalam rentang hari ini. */
+    suspend fun mapTree(from: Int = Int.MIN_VALUE, to: Int = Int.MAX_VALUE): MapTree
+
+    /** Perjalanan jauh dari rumah, yang paling lama lebih dulu. */
+    suspend fun trips(): List<TripInfo>
+    suspend fun memories(): List<MemoryInfo>
+    suspend fun findPlaces(query: String): List<FoundPlace>
+
+    /** Jepretan beruntun yang mirip. */
+    suspend fun similar(): List<List<Long>>
 
     /** Isi peta.bin. */
     suspend fun mapData(): ByteArray
@@ -53,13 +62,33 @@ interface Backend {
     suspend fun addToAlbum(album: Long, ids: List<Long>): Int
     suspend fun removeFromAlbum(album: Long, ids: List<Long>)
     suspend fun setFolderHidden(id: Long, hidden: Boolean)
+    suspend fun createSmartAlbum(name: String, rule: SmartRule): Long
+    suspend fun setAlbumRule(id: Long, name: String, rule: SmartRule)
+    suspend fun setArchived(ids: List<Long>, on: Boolean)
+    suspend fun setLocked(ids: List<Long>, on: Boolean)
+    suspend fun setCaption(id: Long, text: String)
+
+    /** Hanya mengubah catatan di Potretku, bukan file fotonya. */
+    suspend fun setTaken(ids: List<Long>, taken: List<Long>)
+    suspend fun setSpots(ids: List<Long>, spots: List<Pair<Double, Double>?>)
 
     /** Ketiganya lewat konfirmasi Android. Benar kalau pengguna menyetujui. */
     suspend fun trash(ids: List<Long>): Boolean
     suspend fun restore(ids: List<Long>): Boolean
     suspend fun deleteForever(ids: List<Long>): Boolean
 
-    fun share(ids: List<Long>)
+    /** Sidik jari, wajah, atau kunci layar HP. */
+    suspend fun unlock(): Boolean
+
+    /** [maxPx] mengecilkan salinannya, [clean] membuang lokasi. File aslinya tidak berubah. */
+    fun share(ids: List<Long>, maxPx: Int? = null, clean: Boolean = false)
+
+    /** Piksel foto yang sudah tegak, untuk diedit. */
+    suspend fun pixels(id: Long, maxPx: Int): Pixels?
+    fun picture(p: Pixels): androidx.compose.ui.graphics.ImageBitmap
+
+    /** Menyimpan hasil edit sebagai foto baru di sebelah aslinya. */
+    suspend fun saveEdit(id: Long, edit: Edit): Boolean
     fun openWith(id: Long)
     fun setAs(id: Long)
     fun requestAccess()

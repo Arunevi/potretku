@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -43,6 +45,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -58,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** Kendali video yang dipakai bersama oleh tombol di layar dan pemutar milik perangkat. */
 @Stable
@@ -77,21 +82,27 @@ class VideoControl(val mediaId: Long, val motionPhoto: Boolean) {
 class ViewerActions(
     val share: (Long) -> Unit,
     val favorite: (Long) -> Unit,
-    val addToAlbum: (Long) -> Unit,
+    val edit: (Long) -> Unit,
     val trash: (Long) -> Unit,
-    val more: (Long) -> Unit,
+    val menu: (PhotoInfo, Rect) -> Unit,
     val showOnMap: (PhotoInfo) -> Unit,
+    val openAlbum: (Long, String) -> Unit,
+    val addToAlbum: (Long) -> Unit,
+    val caption: (Long, String) -> Unit,
+    val date: (Long) -> Unit,
+    val place: (Long) -> Unit,
 )
-
 
 @Composable
 fun Viewer(
     state: ViewerState,
     images: ImageSource,
     insets: PaddingValues,
+    revision: Int,
     details: suspend (Long) -> PhotoInfo?,
     places: Map<Int, String>,
     actions: ViewerActions,
+    map: suspend () -> MapData,
     video: @Composable (VideoControl, Modifier) -> Unit,
 ) {
     var control by remember { mutableStateOf<VideoControl?>(null) }
@@ -100,7 +111,7 @@ fun Viewer(
     val t = state.timeline
     if (t.isEmpty) return
     val id = state.id
-    LaunchedEffect(id, t) { info = details(id) }
+    LaunchedEffect(id, t, revision) { info = details(id) }
     LaunchedEffect(id, state.settled) {
         if (control != null && control!!.mediaId != t.mediaIds[i]) control = null
         if (state.settled && t.isVideo(i) && control == null) control = VideoControl(t.mediaIds[i], false)
@@ -175,7 +186,7 @@ fun Viewer(
         Chrome(state, images, insets, info, places, actions, control) {
             control = VideoControl(t.mediaIds[i], true)
         }
-        InfoPanel(state, info, insets, actions)
+        InfoPanel(state, info?.takeIf { it.id == id }, insets, actions, map)
     }
 }
 
@@ -201,10 +212,11 @@ private fun Chrome(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RoundButton(Glyph.Back, "Kembali", { state.close() }, color = Ink)
-            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+            Column(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 val place = places[t.places[i]]
-                Label(info?.let { place ?: Fmt.fullDate(it.taken) } ?: place ?: "", type(15.sp, 700, Ink))
-                Label(info?.let { (if (place != null) Fmt.fullDate(it.taken).substringAfter(", ") + ", " else "") + Fmt.clock(it.taken) } ?: "", type(12.5.sp, 500, Ink2))
+                val now = info?.takeIf { it.id == id }
+                Label(Fmt.fullDay(t.days[i]).let { if (t.isMotion(i)) it.substringAfter(", ") else it }, type(15.sp, 700, Ink))
+                Label(listOfNotNull(now?.let { Fmt.clock(it.taken) }, place).joinToString("  ·  ").ifEmpty { " " }, type(12.5.sp, 500, Ink2))
             }
             if (t.isMotion(i) && control == null) {
                 Row(
@@ -216,7 +228,7 @@ private fun Chrome(
                     Label("Bergerak", type(12.5.sp, 700, Ink))
                 }
             }
-            RoundButton(Glyph.More, "Lainnya", { actions.more(id) }, color = Ink)
+            MenuButton("Lainnya", color = Ink) { at -> info?.takeIf { it.id == id }?.let { actions.menu(it, at) } }
         }
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -229,19 +241,53 @@ private fun Chrome(
         ) {
             if (control != null && !control.motionPhoto) VideoBar(control)
             if (t.size > 1) Filmstrip(state, images)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
-                val fav by animateFloatAsState(if (t.isFavorite(i)) 1f else 0f, motion(LocalReduceMotion.current, pegas(420f, 0.5f)))
-                RoundButton(Glyph.Share, "Bagikan", { actions.share(id) }, color = Ink, side = 52.dp)
-                RoundButton(
-                    Glyph.Heart, if (t.isFavorite(i)) "Hapus dari favorit" else "Jadikan favorit", { actions.favorite(id) },
-                    Modifier.graphicsLayer { val s = 1f + 0.22f * fav * (1f - fav) * 4f; scaleX = s; scaleY = s },
-                    if (t.isFavorite(i)) p.accent else Ink, fill = fav.coerceIn(0f, 1f), side = 52.dp,
-                )
-                RoundButton(Glyph.Add, "Tambah ke album", { actions.addToAlbum(id) }, color = Ink, side = 52.dp)
-                RoundButton(Glyph.Info, "Info foto", { state.showInfo(true) }, color = Ink, side = 52.dp)
-                RoundButton(Glyph.Trash, "Buang ke sampah", { actions.trash(id) }, color = Ink, side = 52.dp)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), Arrangement.SpaceEvenly) {
+                FavoriteButton(id, t.isFavorite(i)) { actions.favorite(id) }
+                Tool(Glyph.Share, "Bagikan") { actions.share(id) }
+                if (!t.isVideo(i)) Tool(Glyph.Edit, "Edit") { actions.edit(id) }
+                Tool(Glyph.Info, "Info") { state.showInfo(true) }
+                Tool(Glyph.Trash, "Buang") { actions.trash(id) }
             }
         }
+    }
+}
+
+@Composable
+private fun Tool(glyph: Glyph, label: String, color: Color = palette.ink, fill: Float = 0f, icon: Modifier = Modifier, run: () -> Unit) {
+    Column(Modifier.press(label, scale = 0.9f, onClick = run).width(66.dp).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(icon) { GlyphIcon(glyph, color, 25.dp, fill) }
+        Label(label, type(11.5.sp, 600, color), Modifier.padding(top = 3.dp))
+    }
+}
+
+/** Saat ditekan, kawung mekar di belakang hatinya. */
+@Composable
+private fun FavoriteButton(id: Long, on: Boolean, run: () -> Unit) {
+    val p = palette
+    val reduce = LocalReduceMotion.current
+    val k by animateFloatAsState(if (on) 1f else 0f, motion(reduce, pegas(420f, 0.5f)))
+    val bloom = remember(id) { androidx.compose.animation.core.Animatable(1f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    Tool(
+        Glyph.Heart, "Favorit", if (on) p.accent else p.ink, k.coerceIn(0f, 1f),
+        Modifier.drawBehind {
+            val b = bloom.value
+            if (b >= 1f) return@drawBehind
+            val side = size.width * (1.2f + 2.3f * b)
+            translate((size.width - side) / 2, (size.height - side) / 2) {
+                inset(0f, 0f, size.width - side, size.height - side) { drawKawung(p.accent.copy(alpha = (1f - b) * 0.7f), 0.3f + 0.7f * b, b * 45f) }
+            }
+        }.graphicsLayer {
+            val s = 1f + 0.9f * k * (1f - k)
+            scaleX = s
+            scaleY = s
+        },
+    ) {
+        if (!on && !reduce) scope.launch {
+            bloom.snapTo(0f)
+            bloom.animateTo(1f, tween(620))
+        }
+        run()
     }
 }
 
@@ -333,30 +379,22 @@ private fun Filmstrip(state: ViewerState, images: ImageSource) {
 }
 
 @Composable
-private fun InfoPanel(state: ViewerState, info: PhotoInfo?, insets: PaddingValues, actions: ViewerActions) {
+private fun InfoPanel(state: ViewerState, info: PhotoInfo?, insets: PaddingValues, actions: ViewerActions, map: suspend () -> MapData) {
     if (state.info <= 0.001f) return
     val p = palette
     Box(Modifier.fillMaxSize().graphicsLayer { translationY = size.height * (1f - ViewerState.INFO * state.info) }) {
         Column(
-            Modifier.fillMaxWidth().fillMaxSize().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(p.raised)
+            Modifier.fillMaxWidth().fillMaxHeight(ViewerState.INFO).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(p.raised)
                 .pointerInput(state) { infoDrag(state) }
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberScrollState()).imePadding()
                 .padding(bottom = insets.calculateBottomPadding() + 24.dp),
         ) {
             Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), Alignment.Center) {
                 Box(Modifier.size(38.dp, 4.5.dp).clip(CircleShape).background(p.ink3.copy(alpha = 0.5f)))
             }
             if (info != null) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Label(Fmt.fullDate(info.taken), type(19.sp, 800))
-                    Label("Pukul ${Fmt.clock(info.taken)}", type(14.sp, 500, p.ink2))
-                }
-                if (info.place != null) {
-                    ListRow(
-                        info.place, sub = listOfNotNull(info.region, info.country).filter { it.isNotEmpty() && it != info.place }.joinToString(", ").ifEmpty { null },
-                        glyph = Glyph.Places, onClick = { actions.showOnMap(info) },
-                    ) { Label("Lihat di peta", type(13.sp, 700, p.accent)) }
-                }
+                Caption(info, actions.caption)
+                ListRow(Fmt.fullDate(info.taken), glyph = Glyph.Calendar, sub = "Pukul ${Fmt.clock(info.taken)}", onClick = { actions.date(info.id) }) { Label("Ubah", type(13.sp, 700, p.accent)) }
                 val mp = info.width.toLong() * info.height / 1_000_000.0
                 val shape = if (info.width > 0) "${info.width} × ${info.height}" else null
                 ListRow(
@@ -365,10 +403,51 @@ private fun InfoPanel(state: ViewerState, info: PhotoInfo?, insets: PaddingValue
                 )
                 if (info.camera != null) ListRow(info.camera, glyph = Glyph.Camera, sub = info.exposure.joinToString("  ·  ").ifEmpty { null })
                 ListRow(info.folder, glyph = Glyph.Folder, sub = info.path)
-                if (info.albums.isNotEmpty()) ListRow(info.albums.joinToString(", "), glyph = Glyph.Albums, sub = "Ada di album ini")
+                val region = listOfNotNull(info.region, info.country).filter { it.isNotEmpty() && it != info.place }.joinToString(", ").ifEmpty { null }
+                ListRow(info.place ?: "Belum ada lokasi", sub = region, glyph = Glyph.Places, onClick = { actions.place(info.id) }) { Label(if (info.place == null) "Tambah" else "Ubah", type(13.sp, 700, p.accent)) }
+                if (info.lat != null && info.lon != null) MiniMap(map, info.lat, info.lon, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(130.dp).press("Buka di peta", scale = 0.98f) { actions.showOnMap(info) }.clip(RoundedCornerShape(20.dp)))
+                Label("Album", type(13.5.sp, 700, p.ink2), Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp))
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(info.albums.size) { k -> info.albums[k].let { (id, name) -> Chip(name, false) { actions.openAlbum(id, name) } } }
+                    item { Chip("+ Tambah", false) { actions.addToAlbum(info.id) } }
+                }
             }
             Spacer(Modifier.requiredHeight(40.dp))
         }
+    }
+}
+
+@Composable
+private fun Caption(info: PhotoInfo, save: (Long, String) -> Unit) {
+    val p = palette
+    var text by remember(info.id) { mutableStateOf(info.caption ?: "") }
+    LaunchedEffect(info.id, text) {
+        if (text.trim() == (info.caption ?: "")) return@LaunchedEffect
+        kotlinx.coroutines.delay(500)
+        save(info.id, text.trim())
+    }
+    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        if (text.isEmpty()) Label("Tulis keterangan", type(18.sp, 600, p.ink3))
+        androidx.compose.foundation.text.BasicTextField(
+            text, { if (it.length <= 300) text = it }, Modifier.fillMaxWidth().semantics { contentDescription = "Keterangan foto" }, textStyle = type(18.sp, 700),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+        )
+    }
+}
+
+/** Potongan peta diam dengan satu titik. */
+@Composable
+fun MiniMap(source: suspend () -> MapData, lat: Double, lon: Double, modifier: Modifier) {
+    val p = palette
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val data by androidx.compose.runtime.produceState<MapData?>(null) { value = source() }
+    val tiles = remember(data, p.dark) { data?.let { MapTiles(it, p, scope, kotlinx.coroutines.Dispatchers.Default) } }
+    Canvas(modifier.background(p.sea)) {
+        tiles?.draw(this, Mercator.x(lon), Mercator.y(lat), 256 * 90.5 * density)
+        drawCircle(p.accent, 15.dp.toPx(), center, 0.22f)
+        drawCircle(Color.White, 8.dp.toPx(), center)
+        drawCircle(p.accent, 5.5.dp.toPx(), center)
     }
 }
 

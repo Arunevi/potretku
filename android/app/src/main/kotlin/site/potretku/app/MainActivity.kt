@@ -2,13 +2,18 @@ package site.potretku.app
 
 import android.content.Intent
 import android.content.IntentSender
+import android.app.KeyguardManager
 import android.graphics.Color
+import android.hardware.biometrics.BiometricManager.Authenticators
+import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
@@ -17,12 +22,14 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import site.potretku.ui.AppState
 import site.potretku.ui.PotretkuApp
@@ -38,6 +45,7 @@ private val jakarta = FontFamily(
 
 class MainActivity : ComponentActivity() {
     private val backend get() = (application as PotretkuApplication).backend
+    private var relock: (() -> Unit)? = null
     private var waiting: CompletableDeferred<Boolean>? = null
 
     private val confirm = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
@@ -68,7 +76,24 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(style, style)
                 window.isNavigationBarContrastEnforced = false
             }
-            BackHandler(app.canGoBack) { app.back() }
+            // Halaman ikut tertarik jari, dan kembali ke tempatnya kalau gerakannya dibatalkan.
+            PredictiveBackHandler(app.canGoBack) { moves ->
+                try {
+                    moves.collect { app.backGesture(it.progress) }
+                    app.back()
+                } catch (e: CancellationException) {
+                    app.backGesture(0f)
+                    throw e
+                }
+            }
+            DisposableEffect(app) {
+                relock = app::lockAgain
+                onDispose { relock = null }
+            }
+            // Isi folder terkunci tidak ikut tampil di daftar aplikasi terakhir atau tangkapan layar.
+            LaunchedEffect(app.unlocked) {
+                if (app.unlocked) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
             PotretkuApp(app, jakarta, animationsOff(), WindowInsets.safeDrawing.asPaddingValues())
         }
         if (savedInstanceState == null && !Permissions.canRead(this)) permission.launch(Permissions.wanted())
@@ -81,6 +106,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        relock?.invoke()
         backend.detach(this)
         super.onStop()
     }
@@ -93,6 +119,23 @@ class MainActivity : ComponentActivity() {
         val answer = CompletableDeferred<Boolean>()
         waiting = answer
         confirm.launch(IntentSenderRequest.Builder(sender).build())
+        return answer.await()
+    }
+
+    /** Sidik jari, wajah, atau kunci layar. HP yang tidak dikunci sama sekali tidak bisa ditanya. */
+    suspend fun unlock(): Boolean {
+        if (!getSystemService(KeyguardManager::class.java).isDeviceSecure) return true
+        val answer = CompletableDeferred<Boolean>()
+        BiometricPrompt.Builder(this).setTitle("Buka folder terkunci").setAllowedAuthenticators(Authenticators.BIOMETRIC_WEAK or Authenticators.DEVICE_CREDENTIAL).build()
+            .authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                    answer.complete(true)
+                }
+
+                override fun onAuthenticationError(code: Int, text: CharSequence?) {
+                    answer.complete(false)
+                }
+            })
         return answer.await()
     }
 

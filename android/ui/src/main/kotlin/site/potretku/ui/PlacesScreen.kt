@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,10 +74,22 @@ import kotlin.math.hypot
 import kotlin.math.log2
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 
 /** Kumpulan yang sedang dipilih di peta. */
-private class Group(val ids: List<Long>, val x: Double, val y: Double)
+private class Group(val ids: List<Long>, val x: Double, val y: Double, val name: String? = null)
+
+/** Garis antar perjalanan. Saat diputar, garis tumbuh sampai [step] sejauh [grow]. */
+@androidx.compose.runtime.Stable
+private class Journey {
+    var trips by mutableStateOf<List<TripInfo>>(emptyList())
+    var lines by mutableStateOf(false)
+    var playing by mutableStateOf(false)
+    var step by androidx.compose.runtime.mutableIntStateOf(0)
+    var grow by androidx.compose.runtime.mutableFloatStateOf(1f)
+}
 
 private fun nearestPlace(places: List<PlaceInfo>, x: Double, y: Double): PlaceInfo? =
     places.minByOrNull { val dx = Mercator.x(it.lon) - x; val dy = Mercator.y(it.lat) - y; dx * dx + dy * dy }
@@ -91,10 +104,47 @@ fun PlacesScreen(app: AppState, insets: PaddingValues, active: Boolean) {
     map.reduceMotion = LocalReduceMotion.current
     var places by remember { mutableStateOf<List<PlaceInfo>?>(null) }
     var group by remember { mutableStateOf<Group?>(null) }
+    var trips by remember { mutableStateOf<List<TripInfo>>(emptyList()) }
+    val range = remember { TimeRange() }
+    val journey = remember { Journey() }
     LaunchedEffect(b.revision.value, active) {
         if (!active) return@LaunchedEffect
         places = b.places()
-        map.submit(b.mapTree())
+        trips = b.trips()
+        val all = b.timeline(Source.All)
+        val days = withContext(Dispatchers.Default) { all.ids.indices.filter { all.places[it] >= 0 }.map { all.days[it] }.toIntArray() }
+        range.submit(days)
+    }
+    LaunchedEffect(b.revision.value, active) {
+        if (active) snapshotFlow { range.from to range.to }.conflate().collect { (from, to) ->
+            map.submit(b.mapTree(from, to))
+            delay(30)
+        }
+    }
+    LaunchedEffect(group == null) {
+        app.closeCard = if (group == null) null else { ->
+            journey.playing = false
+            group = null
+        }
+    }
+    LaunchedEffect(trips, range.from, range.to) { journey.trips = trips.filter { it.to >= range.from && it.from <= range.to } }
+    LaunchedEffect(journey.playing) {
+        if (!journey.playing) return@LaunchedEffect
+        val stops = journey.trips
+        for ((i, t) in stops.withIndex()) {
+            journey.step = i
+            journey.grow = 0f
+            val far = i == 0 || hypot(t.lon - stops[i - 1].lon, t.lat - stops[i - 1].lat) > 1
+            val z = if (far) 6.4 else 7.6
+            map.flyTo(Mercator.x(t.lon), Mercator.y(t.lat) + 110 / (256 * Math.pow(2.0, z)), z)
+            val ids = b.timeline(Source.Days(t.from, t.to)).ids.toList()
+            group = Group(ids, Mercator.x(t.lon), Mercator.y(t.lat), t.name)
+            androidx.compose.animation.core.animate(0f, 1f, 0f, motion(map.reduceMotion, tween(1000))) { v, _ -> journey.grow = v }
+            delay(1900)
+        }
+        group = null
+        journey.playing = false
+        map.showAll()
     }
     LaunchedEffect(app.mapTarget, map.size) {
         val t = app.mapTarget ?: return@LaunchedEffect
@@ -102,12 +152,13 @@ fun PlacesScreen(app: AppState, insets: PaddingValues, active: Boolean) {
         map.flyTo(Mercator.x(t.second), Mercator.y(t.first), 11.0)
         app.mapTarget = null
     }
-    val data by produceState<MapData?>(null) { value = withContext(Dispatchers.Default) { MapData(b.mapData()) } }
+    val data by produceState<MapData?>(null) { value = app.map() }
     val card = insets.calculateBottomPadding() + BarHeight + 24.dp
 
     Box(Modifier.fillMaxSize().background(p.sea)) {
         data?.let { m ->
-            MapCanvas(map, m, b.images, Modifier.fillMaxSize()) { ids, x, y, split ->
+            MapCanvas(map, m, b.images, journey, Modifier.fillMaxSize()) { ids, x, y, split ->
+                journey.playing = false
                 group = if (ids.isEmpty()) null else Group(ids, x, y)
                 if (ids.isNotEmpty()) map.flyTo(x, y + with(d) { 90.dp.toPx() } / map.world / split, map.zoom + (if (ids.size > 1) log2(split) else 0f))
             }
@@ -136,21 +187,56 @@ fun PlacesScreen(app: AppState, insets: PaddingValues, active: Boolean) {
             Box(Modifier.shadow(10.dp, CircleShape).clip(CircleShape).background(p.glass)) { RoundButton(Glyph.Search, "Cari", { app.push(Route.Search) }, icon = 21.dp) }
         }
 
+        if (!places.isNullOrEmpty()) {
+            Column(
+                Modifier.align(Alignment.TopEnd).padding(top = insets.calculateTopPadding() + 66.dp, end = 12.dp).shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(p.glass),
+            ) {
+                RoundButton(Glyph.Add, "Perbesar", { map.zoomBy(1.0) }, icon = 21.dp)
+                RoundButton(Glyph.Remove, "Perkecil", { map.zoomBy(-1.0) }, icon = 21.dp)
+                RoundButton(Glyph.Expand, "Tampilkan semua", {
+                    group = null
+                    journey.playing = false
+                    map.showAll()
+                }, icon = 21.dp)
+                if (journey.trips.size > 1) RoundButton(Glyph.Route, if (journey.lines) "Sembunyikan jejak" else "Tampilkan jejak perjalanan", {
+                    journey.lines = !journey.lines
+                    if (journey.lines) app.overlays.say("Garis menghubungkan perjalanan sesuai urutan waktu", Glyph.Route)
+                }, icon = 21.dp, color = if (journey.lines) p.accent else p.ink)
+            }
+            if (journey.trips.size > 1) Row(
+                Modifier.align(Alignment.TopStart).padding(top = insets.calculateTopPadding() + 66.dp, start = 12.dp).shadow(10.dp, CircleShape)
+                    .press("Putar perjalanan") {
+                        if (journey.playing) group = null
+                        journey.playing = !journey.playing
+                    }.clip(CircleShape).background(if (journey.playing) p.accent else p.glass).padding(start = 13.dp, end = 17.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val ink = if (journey.playing) p.onAccent else p.ink
+                GlyphIcon(if (journey.playing) Glyph.Pause else Glyph.Play, ink, 17.dp, 1f)
+                Spacer(Modifier.width(8.dp))
+                Label(if (journey.playing) "Berhenti, ${journey.step + 1} dari ${journey.trips.size}" else "Putar perjalanan", type(13.5.sp, 700, ink))
+            }
+        }
+
         if (!places.isNullOrEmpty()) Box(
             Modifier.align(Alignment.BottomCenter).padding(bottom = card).padding(horizontal = 10.dp).fillMaxWidth()
                 .shadow(20.dp, RoundedCornerShape(26.dp), ambientColor = Color(0x33000000), spotColor = Color(0x40000000)).clip(RoundedCornerShape(26.dp)).background(p.raised),
         ) {
             AnimatedContent(group, transitionSpec = { ContentTransform(fadeIn(tween(200)), fadeOut(tween(120))) }, label = "kartu") { g ->
-                if (g == null) CityCard(app, places!!, map) else GroupCard(app, g, places!!) { group = null }
+                if (g == null) CityCard(app, places!!, map, range) else GroupCard(app, g, places!!) {
+                    journey.playing = false
+                    group = null
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CityCard(app: AppState, places: List<PlaceInfo>, map: MapState) {
+private fun CityCard(app: AppState, places: List<PlaceInfo>, map: MapState, range: TimeRange) {
     val p = palette
     Column(Modifier.padding(top = 12.dp, bottom = 14.dp)) {
+        if (range.usable) TimeRangeBar(range, Modifier.padding(horizontal = 18.dp).padding(top = 4.dp, bottom = 2.dp))
         Row(Modifier.padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Label("${Fmt.number(places.size)} tempat", type(15.5.sp, 800), Modifier.weight(1f))
             Box(Modifier.press("Lihat semua tempat") { app.push(Route.AllPlaces) }.padding(10.dp)) { Label("Lihat semua", type(13.5.sp, 700, p.accent)) }
@@ -179,12 +265,12 @@ private fun GroupCard(app: AppState, g: Group, places: List<PlaceInfo>, close: (
     val list = rememberLazyListState()
     var hidden by remember { mutableLongStateOf(-1L) }
     LaunchedEffect(t) { if (!t.isEmpty) app.sourceChanged(g, t) }
-    val open = near?.let { { app.push(Route.Grid(if (g.ids.size > 900) Source.Place(it.id) else Source.Photos(g.ids), it.name)) } }
+    val open = near?.let { { app.push(Route.Grid(if (g.ids.size > 900) Source.Place(it.id) else Source.Photos(g.ids), g.name ?: it.name)) } }
     Column(Modifier.padding(top = 8.dp, bottom = 14.dp)) {
         Row(Modifier.padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Label(near?.name ?: "Di sekitar sini", type(15.5.sp, 800))
-                Label("${Fmt.number(g.ids.size)} foto", type(12.5.sp, 500, p.ink2))
+                Label(g.name ?: near?.name ?: "Di sekitar sini", type(15.5.sp, 800))
+                Label("${Fmt.number(g.ids.size)} foto" + if (t.isEmpty) "" else "  ·  ${Fmt.yearSpan(t.days.last(), t.days.first())}", type(12.5.sp, 500, p.ink2))
             }
             if (open != null) Box(Modifier.press("Lihat semua") { open() }.padding(10.dp)) { Label("Lihat semua", type(13.5.sp, 700, p.accent)) }
             RoundButton(Glyph.Close, "Tutup", close, icon = 19.dp, color = p.ink2, side = 40.dp)
@@ -204,7 +290,7 @@ private fun GroupCard(app: AppState, g: Group, places: List<PlaceInfo>, close: (
 }
 
 @Composable
-private fun MapCanvas(map: MapState, data: MapData, images: ImageSource, modifier: Modifier, onPick: (List<Long>, Double, Double, Float) -> Unit) {
+private fun MapCanvas(map: MapState, data: MapData, images: ImageSource, journey: Journey, modifier: Modifier, onPick: (List<Long>, Double, Double, Float) -> Unit) {
     val p = palette
     val d = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -232,8 +318,32 @@ private fun MapCanvas(map: MapState, data: MapData, images: ImageSource, modifie
         with(drawer) {
             place()
             labels()
+            route(map, journey, p.accent)
             pins()
         }
+    }
+}
+
+/** Lengkung antar perjalanan. */
+private fun DrawScope.route(map: MapState, j: Journey, color: Color) {
+    if (!j.lines && !j.playing) return
+    val last = if (j.playing) j.step else j.trips.size - 1
+    val path = androidx.compose.ui.graphics.Path()
+    for (i in 1..min(last, j.trips.size - 1)) {
+        val a = map.toScreen(Mercator.x(j.trips[i - 1].lon), Mercator.y(j.trips[i - 1].lat))
+        val b = map.toScreen(Mercator.x(j.trips[i].lon), Mercator.y(j.trips[i].lat))
+        val far = (b - a).getDistance()
+        if (far < 14 * density || far > 40000) continue
+        path.reset()
+        path.moveTo(a.x, a.y)
+        path.quadraticBezierTo((a.x + b.x) / 2 - (b.y - a.y) * .18f, (a.y + b.y) / 2 - kotlin.math.abs(b.x - a.x) * .16f, b.x, b.y)
+        val now = j.playing && i == last
+        val dash = when {
+            now && j.grow < 1f -> floatArrayOf(far * 1.12f * j.grow, far * 3f)
+            j.playing -> null
+            else -> floatArrayOf(2 * density, 8 * density)
+        }
+        drawPath(path, color, if (j.playing && !now) .32f else .85f, Stroke(2.8f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = dash?.let { androidx.compose.ui.graphics.PathEffect.dashPathEffect(it) }))
     }
 }
 

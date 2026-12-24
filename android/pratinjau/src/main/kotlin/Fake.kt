@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import site.potretku.ui.*
 
 /** Isi contoh di memori, supaya seluruh layar bisa dicoba tanpa HP. */
@@ -21,6 +22,12 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
         put(1, "Keluarga" to (1L..40L step 3).toMutableSet())
         put(2, "Liburan Bali" to (100L..160L).toMutableSet())
     }
+    val archived = HashSet<Long>()
+    val locked = HashSet<Long>()
+    val captions = HashMap<Long, String>()
+    val rules = HashMap<Long, SmartRule>()
+    private fun matches(i: Int, r: SmartRule) = (r.places.isEmpty() || PLACES[all.places[i]] in r.places) && (r.years.isEmpty() || java.time.LocalDate.ofEpochDay(all.days[i].toLong()).year in r.years) &&
+        ("video" !in r.kinds || all.isVideo(i)) && ("foto" !in r.kinds || !all.isVideo(i)) && ("favorit" !in r.kinds || all.ids[i] in favorites)
     private val prefs = HashMap<String, String>()
 
     init {
@@ -39,12 +46,16 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
 
     override suspend fun timeline(source: Source) = pick { i ->
         val id = all.ids[i]
-        (id in trashed) == (source == Source.Trash) && when (source) {
+        (id in trashed) == (source == Source.Trash) && (id in locked) == (source == Source.Locked) && when (source) {
+            Source.All -> id !in archived
+            Source.Archive -> id in archived
+            is Source.Days -> all.days[i] in source.from..source.to
+            is Source.Smart -> matches(i, source.rule)
             Source.Favorites -> id in favorites
             Source.Videos -> all.isVideo(i)
             Source.Motion -> all.isMotion(i)
             Source.Screenshots -> i % 40 < 3
-            is Source.Album -> id in albums[source.id]!!.second
+            is Source.Album -> rules[source.id]?.let { matches(i, it) } ?: (id in albums[source.id]!!.second)
             is Source.Place -> all.places[i].toLong() == source.id
             is Source.Folder -> i % 5 == source.id.toInt()
             is Source.Photos -> id in source.ids
@@ -52,14 +63,39 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
         }
     }
 
-    override suspend fun photo(id: Long) = info(all, id).copy(favorite = id in favorites)
-    override suspend fun counts() = Counts(all.size, Smart(favorites.size), Smart(1810), Smart(902), Smart(311), trashed.size, 15000, 1200)
+    override suspend fun photo(id: Long) = info(all, id).copy(favorite = id in favorites, caption = captions[id], archived = id in archived, locked = id in locked)
+    override suspend fun counts() = Counts(all.size, Smart(favorites.size), Smart(1810), Smart(902), Smart(311), trashed.size, archived.size, locked.size, 15000, 1200)
     override suspend fun folders() = listOf("Camera", "WhatsApp Images", "Screenshots", "Download", "Instagram").mapIndexed { i, n -> FolderInfo(i.toLong(), n, "DCIM/$n/", 4000 - i * 700, i + 7L, false) }
-    override suspend fun albums() = albums.map { (k, v) -> AlbumInfo(k, v.first, v.second.size, v.second.firstOrNull()?.plus(4)) }
+    override suspend fun albums() = albums.map { (k, v) -> AlbumInfo(k, v.first, v.second.size, v.second.firstOrNull()?.plus(4), v.second.drop(3).take(2), rules[k]) }
     override suspend fun places() = PLACES.map { (k, n) -> PlaceInfo(k.toLong(), n, REGIONS[k]!!, "Indonesia", 4100 - k * 500, k * 31L, SPOTS[k]!!.first, SPOTS[k]!!.second) }
     override suspend fun search(query: String) = SearchOutcome(listOf(Chip(ChipKind.Type, "Video"), Chip(ChipKind.Place, "Bandung"), Chip(ChipKind.Date, "2026")), pick { all.isVideo(it) && all.places[it] == 1 })
     override suspend fun suggestions() = places().map { Suggestion(it.name, it.name, it.cover, it.count) } + (2026 downTo 2018).map { Suggestion("$it", "$it", it * 3L, 900) }
-    override suspend fun mapTree() = tree
+    override suspend fun mapTree(from: Int, to: Int) = if (from == Int.MIN_VALUE) tree else sampleTree(pick { all.days[it] in from..to })
+    override suspend fun trips() = listOf(TripInfo("Yogyakarta", "", 18000, 18004, 90, 124, -7.8, 110.36), TripInfo("Bali", "", 18600, 18606, 210, 150, -8.5, 115.2), TripInfo("Lombok", "", 19100, 19106, 130, 170, -8.6, 116.4), TripInfo("Labuan Bajo", "", 20000, 20009, 340, 200, -8.49, 119.88))
+    override suspend fun memories() = listOf(MemoryInfo("Bali", "2 tahun lalu", 20100, 20106, 60, 41), MemoryInfo("Labuan Bajo", "Desember 2024", 20060, 20066, 70, 77), MemoryInfo("Hari ini", "3 tahun lalu", 19716, 19717, 12, 120), MemoryInfo("Yogyakarta", "Lebaran", 19500, 19504, 44, 160))
+    override suspend fun findPlaces(query: String) = PLACES.filter { it.value.contains(query, true) }.map { (k, n) -> FoundPlace(n, REGIONS[k]!!, "Indonesia", SPOTS[k]!!.first, SPOTS[k]!!.second) }
+    override suspend fun similar() = listOf(listOf(3L, 4L, 5L), listOf(20L, 21L), listOf(30L, 31L, 32L, 33L))
+    override suspend fun createSmartAlbum(name: String, rule: SmartRule): Long { val id = createAlbum(name); rules[id] = rule; albums[id]!!.second += timeline(Source.Smart(rule)).ids.toList(); bump(); return id }
+    override suspend fun setAlbumRule(id: Long, name: String, rule: SmartRule) { rules[id] = rule; renameAlbum(id, name) }
+    override suspend fun setArchived(ids: List<Long>, on: Boolean) { if (on) archived += ids else archived -= ids.toSet(); bump() }
+    override suspend fun setLocked(ids: List<Long>, on: Boolean) { if (on) locked += ids else locked -= ids.toSet(); bump() }
+    override suspend fun setCaption(id: Long, text: String) { captions[id] = text; bump() }
+    override suspend fun setTaken(ids: List<Long>, taken: List<Long>) = bump()
+    override suspend fun setSpots(ids: List<Long>, spots: List<Pair<Double, Double>?>) = bump()
+    override suspend fun unlock() = true
+    override suspend fun pixels(id: Long, maxPx: Int): Pixels? {
+        val i = images.full(id, maxPx) ?: return null
+        val a = IntArray(i.width * i.height).also { i.readPixels(it) }
+        return Pixels(i.width, i.height, a)
+    }
+
+    override fun picture(p: Pixels): androidx.compose.ui.graphics.ImageBitmap {
+        val b = java.awt.image.BufferedImage(p.width, p.height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        b.setRGB(0, 0, p.width, p.height, p.argb, 0, p.width)
+        return b.toComposeImageBitmap()
+    }
+
+    override suspend fun saveEdit(id: Long, edit: Edit) = true
     override suspend fun mapData() = java.io.File("../ui/src/main/assets/peta.bin").readBytes()
     private val tree by lazy { sampleTree(all) }
 
@@ -75,7 +111,7 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
     override suspend fun trash(ids: List<Long>): Boolean { trashed += ids; bump(); return true }
     override suspend fun restore(ids: List<Long>): Boolean { trashed -= ids.toSet(); bump(); return true }
     override suspend fun deleteForever(ids: List<Long>) = restore(ids)
-    override fun share(ids: List<Long>) = Unit
+    override fun share(ids: List<Long>, maxPx: Int?, clean: Boolean) = Unit
     override fun openWith(id: Long) = Unit
     override fun setAs(id: Long) = Unit
     override fun requestAccess() = Unit

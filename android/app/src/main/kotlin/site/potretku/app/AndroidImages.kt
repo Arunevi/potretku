@@ -64,6 +64,9 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
     /** Warna rata-rata yang belum disimpan ke indeks. */
     private val colors = ConcurrentHashMap<Long, Int>()
 
+    /** Sidik gambar untuk mencari foto mirip. */
+    private val hashes = ConcurrentHashMap<Long, Long>()
+
     init {
         repeat(4) { n ->
             Thread({
@@ -153,6 +156,7 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
             s.compress(Bitmap.CompressFormat.JPEG, 80, out)
             store.write(id, modified, out.toByteArray())
             colors[id] = average(s)
+            hashes[id] = fingerprint(from)
         }
         return s
     }
@@ -172,6 +176,34 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
         val out = HashMap(colors)
         out.keys.forEach(colors::remove)
         return out
+    }
+
+    fun drainHashes(): Map<Long, Long> {
+        val out = HashMap(hashes)
+        out.keys.forEach(hashes::remove)
+        return out
+    }
+
+    /** Terang gelap antar tetangga pada gambar 9 kali 8. Foto yang mirip hanya berbeda beberapa bit. */
+    private fun fingerprint(b: Bitmap): Long {
+        // Dikecilkan bertahap, supaya semua piksel ikut dihitung dan bukan contoh acak.
+        val t = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(b, 72, 64, true), 9, 8, true)
+        var h = 0L
+        for (y in 0 until 8) for (x in 0 until 8) {
+            fun light(px: Int) = (px shr 16 and 255) * 299 + (px shr 8 and 255) * 587 + (px and 255) * 114
+            h = h shl 1 or if (light(t.getPixel(x, y)) > light(t.getPixel(x + 1, y))) 1L else 0L
+        }
+        return h
+    }
+
+    /** Foto tegak yang bisa dibaca per piksel. [limit] sisi terpanjang, [area] jumlah piksel. */
+    fun editable(uri: Uri, limit: Int, area: Long = Long.MAX_VALUE): Bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { d, info, _ ->
+        val (w, h) = info.size.width to info.size.height
+        val k = min(limit / max(w, h).toFloat(), kotlin.math.sqrt(area / (w.toDouble() * h)).toFloat())
+        if (k < 1f) d.setTargetSize(max(1, (w * k).toInt()), max(1, (h * k).toInt()))
+        d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        d.isMutableRequired = true
+        d.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
     }
 
     /** Izin atau isi berubah, jadi yang tadinya gagal boleh dicoba lagi. */

@@ -26,8 +26,13 @@ class Timeline(
     fun isFavorite(i: Int) = flags[i].toInt() and FLAG_FAVORITE != 0
     fun isMotion(i: Int) = flags[i].toInt() and FLAG_MOTION != 0
 
-    fun without(removed: Set<Long>): Timeline {
-        val keep = ids.indices.filter { ids[it] !in removed }.toIntArray()
+    /** Sampul yang enak dilihat: favorit dulu, lalu foto biasa. */
+    fun best(): Long? = if (isEmpty) null else ids[ids.indices.firstOrNull { isFavorite(it) } ?: ids.indices.firstOrNull { !isVideo(it) } ?: 0]
+
+    fun without(removed: Set<Long>): Timeline = take(ids.indices.filter { ids[it] !in removed }.toIntArray())
+    fun reversed(): Timeline = take(IntArray(size) { size - 1 - it })
+
+    internal fun take(keep: IntArray): Timeline {
         return Timeline(
             LongArray(keep.size) { ids[keep[it]] }, LongArray(keep.size) { mediaIds[keep[it]] }, IntArray(keep.size) { days[keep[it]] },
             IntArray(keep.size) { durations[keep[it]] }, IntArray(keep.size) { colors[keep[it]] }, IntArray(keep.size) { places[keep[it]] },
@@ -66,11 +71,24 @@ sealed interface Source {
     data object Screenshots : Source
     data object Motion : Source
     data object Trash : Source
+    data object Archive : Source
+    data object Locked : Source
+    data class Days(val from: Int, val to: Int) : Source
+    data class Smart(val rule: SmartRule) : Source
     data class Folder(val id: Long) : Source
     data class Album(val id: Long) : Source
     data class Place(val id: Long) : Source
     data class Photos(val ids: List<Long>) : Source
 }
+
+/** Aturan album pintar. Di dalam satu kelompok cukup salah satu yang cocok, antar kelompok harus semuanya. */
+data class SmartRule(val places: List<String> = emptyList(), val years: List<Int> = emptyList(), val kinds: List<String> = emptyList()) {
+    val isEmpty get() = places.isEmpty() && years.isEmpty() && kinds.isEmpty()
+}
+
+data class TripInfo(val name: String, val region: String, val from: Int, val to: Int, val count: Int, val cover: Long, val lat: Double, val lon: Double)
+data class MemoryInfo(val title: String, val label: String, val from: Int, val to: Int, val count: Int, val cover: Long)
+data class FoundPlace(val name: String, val region: String, val country: String, val lat: Double, val lon: Double)
 
 data class PhotoInfo(
     val id: Long,
@@ -95,11 +113,14 @@ data class PhotoInfo(
     val camera: String? = null,
     val lens: String? = null,
     val exposure: List<String> = emptyList(),
-    val albums: List<String> = emptyList(),
+    val albums: List<Pair<Long, String>> = emptyList(),
+    val archived: Boolean = false,
+    val locked: Boolean = false,
+    val caption: String? = null,
 )
 
 data class FolderInfo(val id: Long, val name: String, val path: String, val count: Int, val cover: Long, val hidden: Boolean)
-data class AlbumInfo(val id: Long, val name: String, val count: Int, val cover: Long?)
+data class AlbumInfo(val id: Long, val name: String, val count: Int, val cover: Long?, val more: List<Long> = emptyList(), val rule: SmartRule? = null)
 data class PlaceInfo(
     val id: Long, val name: String, val region: String, val country: String, val count: Int, val cover: Long, val lat: Double, val lon: Double,
 )
@@ -111,6 +132,8 @@ data class Counts(
     val screenshots: Smart = Smart(),
     val motion: Smart = Smart(),
     val trash: Int = 0,
+    val archived: Int = 0,
+    val locked: Int = 0,
     val located: Int = 0,
     val pending: Int = 0,
 )

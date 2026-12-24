@@ -65,10 +65,22 @@ class Overlays {
         var leaving by mutableStateOf(false)
     }
 
+    class Item(val label: String, val glyph: Glyph, val danger: Boolean = false, val run: () -> Unit)
+
+    /** Menu kecil yang tumbuh dari tombolnya. Baris kosong menjadi garis pemisah. */
+    class Menu(val anchor: androidx.compose.ui.geometry.Rect, val items: List<Item?>) {
+        var leaving by mutableStateOf(false)
+    }
+
     class Toast(val text: String, val glyph: Glyph?, val action: String?, val run: () -> Unit)
 
     val sheets = mutableStateListOf<Sheet>()
     var toast by mutableStateOf<Toast?>(null)
+    var menu by mutableStateOf<Menu?>(null)
+
+    fun menu(anchor: androidx.compose.ui.geometry.Rect, items: List<Item?>) {
+        menu = Menu(anchor, items)
+    }
 
     fun sheet(title: String? = null, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
         sheets += Sheet(title, content)
@@ -114,6 +126,10 @@ class Overlays {
 
     /** Benar kalau ada yang ditutup. */
     fun back(): Boolean {
+        menu?.takeIf { !it.leaving }?.let {
+            it.leaving = true
+            return true
+        }
         val top = sheets.lastOrNull { !it.leaving } ?: return false
         top.leaving = true
         return true
@@ -130,6 +146,7 @@ private fun TwoButtons(yes: String, danger: Boolean, close: () -> Unit, run: () 
 
 @Composable
 fun BoxScope.OverlayHost(o: Overlays, insets: PaddingValues, bottomClear: androidx.compose.ui.unit.Dp) {
+    o.menu?.let { m -> androidx.compose.runtime.key(m) { MenuView(m, insets) { if (o.menu === m) o.menu = null } } }
     for (s in o.sheets) SheetView(s, insets) { o.sheets.remove(s) }
     o.toast?.let { t -> ToastView(t, Modifier.align(Alignment.BottomCenter).padding(bottom = insets.calculateBottomPadding() + bottomClear)) { if (o.toast === t) o.toast = null } }
 }

@@ -10,6 +10,7 @@ object Fmt {
     private val monthsShort = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
     private val weekdays = listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
 
+    fun monthName(i: Int) = months[i]
     fun date(day: Int): LocalDate = LocalDate.ofEpochDay(day.toLong())
 
     fun day(day: Int, today: Int): String {
@@ -29,8 +30,11 @@ object Fmt {
     }
 
     fun monthYear(day: Int) = date(day).let { "${monthsShort[it.monthValue - 1]} ${it.year}" }
+    fun yearSpan(a: Int, b: Int) = if (date(b).year - date(a).year < 2) span(a, b) else "${date(a).year} sampai ${date(b).year}"
+    fun span(a: Int, b: Int) = if (monthYear(a) == monthYear(b)) monthYear(a) else "${monthYear(a)} sampai ${monthYear(b)}"
     fun year(day: Int) = date(day).year.toString()
 
+    fun fullDay(day: Int): String = date(day).let { "${weekdays[it.dayOfWeek.value - 1]}, ${it.dayOfMonth} ${months[it.monthValue - 1]} ${it.year}" }
     fun fullDate(taken: Long): String {
         val d = LocalDateTime.ofEpochSecond(taken, 0, ZoneOffset.UTC)
         return "${weekdays[d.dayOfWeek.value - 1]}, ${d.dayOfMonth} ${months[d.monthValue - 1]} ${d.year}"

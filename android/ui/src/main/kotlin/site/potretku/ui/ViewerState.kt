@@ -201,6 +201,8 @@ class ViewerState(
         paging = scope.launch { animate(page, 0f, 0f, spec(pegas(280f, 1f, 0.5f))) { v, _ -> page = v } }
     }
 
+    fun jumpTo(id: Long) = jump(timeline.indexOf(id))
+
     fun jump(to: Int) {
         if (to == index || to !in 0 until timeline.size) return
         paging?.cancel()

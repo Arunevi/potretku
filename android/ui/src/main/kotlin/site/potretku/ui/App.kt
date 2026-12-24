@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -35,50 +36,57 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 @Composable
 fun PotretkuApp(app: AppState, font: FontFamily, systemReduceMotion: Boolean, insets: PaddingValues) {
     PotretkuTheme(app.theme, app.accent, font, systemReduceMotion || app.calm) {
         val b = app.backend
         LaunchedEffect(b.revision.value) { app.placeNames = b.places().associate { it.id.toInt() to it.name } }
+        LaunchedEffect(b.revision.value) { app.smartAlbums = b.albums().filter { it.rule != null }.mapTo(HashSet()) { it.id } }
         Box(Modifier.fillMaxSize().background(palette.background)) {
             TabHost(app, insets)
             BottomBar(app, insets, Modifier.align(Alignment.BottomCenter))
-            for (page in app.pages) key(page) { PageHost(app, page) { back -> PageContent(app, page.route, insets, back) } }
+            for (page in app.pages) key(page) { PageHost(app, page) { back -> PageContent(app, page, insets, back) } }
             if (app.pages.any { !it.leaving }) SelectionBar(app, insets, Modifier.align(Alignment.BottomCenter))
             app.viewer?.let { v ->
                 key(v) {
-                    Viewer(v, b.images, insets, b::photo, app.placeNames, viewerActions(app), { c, m -> b.Video(c, m) })
+                    Viewer(v, b.images, insets, b.revision.value, b::photo, app.placeNames, viewerActions(app), { app.map() }, { c, m -> b.Video(c, m) })
                 }
             }
+            app.story?.let { x -> key(x) { StoryPlayer(app, x, insets) } }
+            app.editing?.let { x -> key(x) { Editor(x, insets) } }
             OverlayHost(app.overlays, insets, if (app.viewer != null) 120.dp else BarHeight + 22.dp)
         }
     }
 }
 
 private fun viewerActions(app: AppState) = ViewerActions(
-    share = { app.backend.share(listOf(it)) },
+    share = { shareSheet(app, listOf(it)) },
     favorite = { id ->
         app.viewer?.let { v -> app.toggleFavorite(listOf(id), v.timeline.isFavorite(v.timeline.indexOf(id)), quiet = true) }
     },
-    addToAlbum = { addToAlbumSheet(app, listOf(it)) },
+    edit = { app.edit(it) },
     trash = { app.trash(listOf(it)) },
-    more = { id ->
-        app.overlays.sheet { close ->
-            val album = app.pages.lastOrNull()?.route.let { it as? Route.Grid }?.album
-            ListRow("Buka dengan aplikasi lain", glyph = Glyph.Expand, onClick = { close(); app.backend.openWith(id) })
-            ListRow("Jadikan wallpaper atau foto kontak", glyph = Glyph.Screen, onClick = { close(); app.backend.setAs(id) })
-            if (album != null) {
-                ListRow("Jadikan sampul album", glyph = Glyph.Albums, onClick = { close(); app.setCover(album, id) })
-                ListRow("Keluarkan dari album", glyph = Glyph.Remove, onClick = { close(); app.removeFrom(album, listOf(id)) })
-            }
+    menu = { info, at -> app.overlays.menu(at, photoItems(app, listOf(info.id), info, app.viewer?.timeline)) },
+    showOnMap = { i -> if (i.lat != null && i.lon != null) app.showOnMap(i.lat, i.lon) },
+    openAlbum = { id, name ->
+        app.viewer?.close()
+        app.scope.launch {
+            val a = app.backend.albums().find { it.id == id }
+            app.push(Route.Grid(Source.Album(id), name, id, a?.cover))
         }
     },
-    showOnMap = { i -> if (i.lat != null && i.lon != null) app.showOnMap(i.lat, i.lon) },
+    addToAlbum = { addToAlbumSheet(app, listOf(it)) },
+    caption = { id, text -> app.scope.launch { app.backend.setCaption(id, text) } },
+    date = { dateSheet(app, listOf(it)) },
+    place = { placeSheet(app, listOf(it)) },
 )
 
 @Composable
@@ -125,22 +133,47 @@ private fun PageHost(app: AppState, page: Page, content: @Composable (back: () -
         }
     }
     val bg = palette.background
+    val fly = page.from != null && (!page.leaving || page.atTop)
+    LaunchedEffect(page) {
+        androidx.compose.runtime.snapshotFlow { page.shown }.collect { if (it > 0.985f && !page.leaving) page.landed = 1f }
+    }
+    if (page.leaving && fly) page.landed = 0f
     Box(
         Modifier.fillMaxSize()
-            .drawBehind { drawRect(Color.Black, alpha = 0.28f * page.shown.coerceIn(0f, 1f)) }
+            .drawBehind { drawRect(Color.Black, alpha = 0.28f * page.shown.coerceIn(0f, 1f) * (1f - page.pull * 0.6f)) }
             .graphicsLayer {
-                translationX = (1f - page.shown).coerceAtLeast(0f) * size.width
-                shape = RoundedCornerShape(((1f - page.shown).coerceIn(0f, 1f) * 90).coerceAtMost(28f).dp)
-                clip = page.shown < 1f
+                val gone = (1f - page.shown).coerceIn(0f, 1f)
+                if (fly) alpha = (2.1f * (1f - gone)).coerceIn(0f, 1f) else translationX = gone * size.width + page.pull * 34.dp.toPx()
+                val k = 1f - page.pull * 0.09f
+                scaleX = k
+                scaleY = k
+                shape = RoundedCornerShape((gone * 90 + page.pull * 60).coerceAtMost(30f).dp)
+                clip = page.shown < 1f || page.pull > 0f
             }
             .background(bg).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) { content { page.leaving = true } }
+    // Sampul terbang dari kartunya ke kepala halaman, dan kembali lagi saat ditutup.
+    val cover = (page.route as? Route.Grid)?.cover
+    if (fly && page.landed < 1f && cover != null) {
+        val images = app.backend.images
+        LaunchedEffect(cover) { images.thumb(cover) }
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            images.tick.value
+            val r = androidx.compose.ui.geometry.lerp(page.from!!, androidx.compose.ui.geometry.Rect(0f, 0f, size.width, HeroHeight.toPx()), page.shown.coerceIn(0f, 1.02f))
+            val round = 20.dp.toPx() * (1f - page.shown).coerceIn(0f, 1f)
+            val t = images.peek(cover, ThumbSize.Medium)
+            if (t != null) drawThumb(t, r, round) else drawPlaceholder(0, bg, r, round)
+        }
+    }
 }
 
 @Composable
-private fun PageContent(app: AppState, route: Route, insets: PaddingValues, back: () -> Unit) {
-    when (route) {
-        is Route.Grid -> GridPage(app, route.source, insets, route.title, album = route.album, onBack = back)
+private fun PageContent(app: AppState, page: Page, insets: PaddingValues, back: () -> Unit) {
+    when (val route = page.route) {
+        is Route.Grid -> GridPage(app, route.source, insets, route.title, album = route.album, page = page, onBack = back)
+        is Route.PickFor -> PickForScreen(app, route, insets, back)
+        Route.Locked -> LockedScreen(app, page, insets, back)
+        Route.Similar -> SimilarScreen(app, insets, back)
         Route.Search -> SearchScreen(app, insets, back)
         Route.Settings -> SettingsScreen(app, insets, back)
         Route.Folders -> FoldersScreen(app, insets, back)
@@ -206,27 +239,31 @@ private fun TabRow(app: AppState, modifier: Modifier) {
 @Composable
 private fun SelectionActions(app: AppState, modifier: Modifier) {
     val ids = app.selection.ids.toList()
-    val route = app.pages.lastOrNull { !it.leaving }?.route as? Route.Grid
-    Row(modifier.fillMaxSize().padding(horizontal = 6.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+    val top = app.pages.lastOrNull { !it.leaving }?.route
+    val route = top as? Route.Grid
+    val empty = ids.isEmpty()
+    Row(modifier.fillMaxSize().padding(horizontal = 6.dp).graphicsLayer { alpha = if (empty) 0.45f else 1f }, Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+        fun act(run: () -> Unit) = { if (!empty) run() }
         if (route?.source == Source.Trash) {
-            Action(Glyph.Restore, "Pulihkan") { app.restore(ids) }
-            Action(Glyph.Trash, "Hapus") { app.deleteForever(ids) }
+            Action(Glyph.Restore, "Pulihkan", onClick = act { app.restore(ids) })
+            Action(Glyph.Trash, "Hapus", onClick = act { app.deleteForever(ids) })
         } else {
-            Action(Glyph.Share, "Bagikan") { app.backend.share(ids) }
-            Action(Glyph.Add, "Album") { addToAlbumSheet(app, ids) }
-            Action(Glyph.Heart, "Favorit") {
+            Action(Glyph.Heart, "Favorit", onClick = act {
                 val t = app.grids.values.map { it.timeline }.firstOrNull { t -> ids.all { t.indexOf(it) >= 0 } }
                 app.toggleFavorite(ids, t != null && ids.all { t.isFavorite(t.indexOf(it)) })
-            }
-            if (route?.album != null) Action(Glyph.Remove, "Keluarkan") { app.removeFrom(route.album, ids) }
-            Action(Glyph.Trash, "Buang") { app.trash(ids) }
+            })
+            Action(Glyph.Albums, "Album", onClick = act { addToAlbumSheet(app, ids) })
+            Action(Glyph.Share, "Bagikan", onClick = act { shareSheet(app, ids) })
+            Action(Glyph.Trash, "Buang", onClick = act { app.trash(ids) })
+            var at by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+            Action(Glyph.More, "Lainnya", Modifier.onGloballyPositioned { at = it.boundsInRoot() }, onClick = act { app.overlays.menu(at, photoItems(app, ids, null, null)) })
         }
     }
 }
 
 @Composable
-private fun Action(glyph: Glyph, label: String, color: Color = if (palette.dark) palette.ink else palette.background, onClick: () -> Unit) {
-    Column(Modifier.press(label, onClick = onClick).padding(horizontal = 9.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Action(glyph: Glyph, label: String, modifier: Modifier = Modifier, color: Color = if (palette.dark) palette.ink else palette.background, onClick: () -> Unit) {
+    Column(modifier.press(label, onClick = onClick).padding(horizontal = 9.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         GlyphIcon(glyph, color, 23.dp)
         Label(label, type(11.5.sp, 600, color))
     }
