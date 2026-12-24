@@ -47,7 +47,8 @@ jobs:
           versi=$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' android/app/build.gradle.kts)
           apk="Potretku-$versi.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$apk"
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk" | head -3
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk" | tee tanda.txt | head -3
+          grep -q 'certificate DN: CN=Potretku$' tanda.txt || { echo "APK tidak memakai kunci Potretku." >&2; exit 1; }
           sha256sum "$apk"
           ls -l "$apk"
           gh release create "v$versi" "$apk" --target "$GITHUB_SHA" --title "Potretku $versi" --notes-file "alat/catatan-rilis/$versi.md"
