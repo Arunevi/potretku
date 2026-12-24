@@ -59,8 +59,8 @@ def beruntun(folder: Path):
     asal = gambar(77).resize((900, 680))
     for i in range(3):
         ex = Image.Exif()
-        ex.get_ifd(0x8769)[0x9003] = f"2026:12:22 10:00:{i * 2:02}"
-        asal.crop((i * 6, i * 4, i * 6 + 860, i * 4 + 650)).save(folder / "Camera" / f"IMG_20261222_10000{i * 2}.jpg", quality=85, exif=ex)
+        ex.get_ifd(0x8769)[0x9003] = f"2025:03:02 10:00:{i * 2:02}"
+        asal.crop((i * 6, i * 4, i * 6 + 860, i * 4 + 650)).save(folder / "Camera" / f"IMG_20250302_10000{i * 2}.jpg", quality=85, exif=ex)
 
 
 def gps(v: float):

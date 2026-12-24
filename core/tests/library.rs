@@ -280,6 +280,8 @@ fn perjalanan_dan_kilas_balik() {
 fn foto_mirip() {
     let (l, _t) = library("mirip");
     l.upsert((1..=5).map(|i| item(i, 1000 + if i > 3 { 500 } else { 0 } + i)).collect()).unwrap();
+    assert!(l.pending_hashes().unwrap().starts_with(&[5, 4]));
     l.store_hashes(vec![1, 2, 3, 4, 5], vec![0b1111, 0b1110, 0x7fff_ffff, 5, 5]).unwrap();
     assert_eq!(l.similar().unwrap(), vec![vec![5, 4], vec![2, 1]]);
+    assert!(l.pending_hashes().unwrap().iter().all(|i| *i > 5));
 }

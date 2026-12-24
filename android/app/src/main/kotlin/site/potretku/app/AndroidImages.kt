@@ -156,17 +156,27 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
             s.compress(Bitmap.CompressFormat.JPEG, 80, out)
             store.write(id, modified, out.toByteArray())
             colors[id] = average(s)
-            hashes[id] = fingerprint(from)
+            hashes[id] = fingerprint(s)
         }
         return s
     }
 
-    /** Menyiapkan gambar terkecil selagi HP senggang. Salah kalau sudah ada atau tidak bisa dibuat. */
+    /** Menyiapkan gambar terkecil, warna, dan sidiknya selagi HP senggang. Benar kalau filenya harus dibuka. */
     fun prepare(id: Long): Boolean = try {
         val r = ref(id)
-        if (r == null || store.has(id, r.modified)) false else {
-            keepSmall(id, r.modified, resolver.loadThumbnail(r.uri, Size(512, 512), null))
-            true
+        val old = r?.let { store.read(id, it.modified) }
+        when {
+            r == null -> false
+            old != null -> {
+                // Gambarnya sudah ada, tapi aplikasi sempat ditutup sebelum warna dan sidiknya tercatat.
+                colors[id] = average(old)
+                hashes[id] = fingerprint(old)
+                false
+            }
+            else -> {
+                keepSmall(id, r.modified, resolver.loadThumbnail(r.uri, Size(512, 512), null))
+                true
+            }
         }
     } catch (_: Throwable) {
         false

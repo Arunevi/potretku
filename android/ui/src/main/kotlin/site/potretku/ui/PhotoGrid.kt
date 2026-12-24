@@ -452,7 +452,7 @@ private suspend fun PointerInputScope.gridGestures(
             try {
                 withTimeout(max(1L, 380L - (currentEvent.changes.first().uptimeMillis - down.uptimeMillis))) { awaitPointerEvent() }
             } catch (_: PointerEventTimeoutCancellationException) {
-                val i = state.indexAt(down.position.x, down.position.y)
+                val i = state.indexAt(down.position.x, down.position.y, 2.5.dp.toPx())
                 if (i < 0) {
                     mode = Mode.Ignore
                 } else {
@@ -558,7 +558,8 @@ private suspend fun PointerInputScope.gridGestures(
 
 private fun tap(state: GridState, selection: Selection, at: Offset, selectable: Boolean, slack: Float, onOpen: (Int) -> Unit) {
     val l = state.layout ?: return
-    val i = state.indexAt(at.x, at.y)
+    // Celah tipis antar foto ikut dihitung milik fotonya.
+    val i = state.indexAt(at.x, at.y, min(slack, 8f))
     if (i < 0) {
         val y = at.y + state.scroll - state.topPad
         val s = l.firstSectionAt(y)

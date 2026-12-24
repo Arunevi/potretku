@@ -301,7 +301,7 @@ impl PhotoIndex {
             let mut update = tx.prepare_cached(
                 "UPDATE photo SET media_id=?1, name=?2, path=?3, bucket_id=?4, mime=?5, size=?6, width=?7, height=?8, duration_ms=?9,
                    taken=?10, day=?11, month=?12, taken_guess=?13, modified=?14, video=?15, screenshot=?16, trashed=?17, expires=?18,
-                   gone=0, meta_state = CASE WHEN ?20 THEN 0 ELSE meta_state END WHERE id=?19",
+                   gone=0, meta_state = CASE WHEN ?20 THEN 0 ELSE meta_state END, hash = CASE WHEN ?20 THEN NULL ELSE hash END WHERE id=?19",
             )?;
             let mut folder = tx.prepare_cached(
                 "INSERT INTO folder(bucket_id, name, path) VALUES(?,?,?) ON CONFLICT(bucket_id) DO UPDATE SET name=excluded.name, path=excluded.path

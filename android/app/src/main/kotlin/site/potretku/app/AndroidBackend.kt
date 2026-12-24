@@ -177,14 +177,13 @@ class AndroidBackend(private val context: Context) : Backend {
             withContext(Dispatchers.Main) { scan.value = null }
             changed()
         }
-        val ids = Timeline.unpack(library.timeline(CoreSource.All)).ids
         var made = 0
-        for ((n, id) in ids.withIndex()) {
+        for ((n, id) in library.pendingHashes().withIndex()) {
             if (images.prepare(id)) {
                 made++
                 delay(4)
             }
-            if (n % 400 == 399) saveColors()
+            if (n % 100 == 99) saveColors()
             kotlinx.coroutines.yield()
         }
         saveColors()
