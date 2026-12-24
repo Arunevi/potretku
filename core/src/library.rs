@@ -399,7 +399,7 @@ impl Library {
     }
 
     /// Daftar foto dalam bentuk kolom, terbaru lebih dulu, urutan byte kecil dulu:
-    /// i32 n, lalu n x i64 id, i64 media_id, i32 hari, i32 durasi ms, i32 warna, f32 lebar/tinggi, u8 tanda.
+    /// i32 n, lalu n x i64 id, i64 media_id, i32 hari, i32 durasi ms, i32 warna, i32 tempat, f32 lebar/tinggi, u8 tanda.
     pub fn timeline(&self, source: Source) -> Result<Vec<u8>> {
         let c = lock(&self.reader);
         let (sql, args): (String, Vec<Value>) = match source {
@@ -691,13 +691,14 @@ struct Packed {
     day: i32,
     duration: i32,
     color: i32,
+    place: i32,
     ratio: f32,
     flags: u8,
 }
 
 fn pack(c: &Connection, filter: &str, args: Vec<Value>) -> Result<Vec<u8>> {
     let mut s = c.prepare(&format!(
-        "SELECT p.id, p.media_id, p.day, p.duration_ms, p.color, p.width, p.height, p.video, p.favorite, p.motion, p.mime = 'image/gif'
+        "SELECT p.id, p.media_id, p.day, p.duration_ms, p.color, p.width, p.height, p.video, p.favorite, p.motion, p.mime = 'image/gif', p.place_id
          FROM photo p WHERE {filter} ORDER BY p.taken DESC, p.id DESC"
     ))?;
     let rows = s.query_map(params_from_iter(args), |r| {
@@ -709,6 +710,7 @@ fn pack(c: &Connection, filter: &str, args: Vec<Value>) -> Result<Vec<u8>> {
             day: r.get(2)?,
             duration: r.get::<_, i64>(3)?.min(i32::MAX.into()) as i32,
             color: r.get::<_, i64>(4)? as i32,
+            place: r.get::<_, Option<i32>>(11)?.unwrap_or(0),
             ratio: if w > 0 && h > 0 { w as f32 / h as f32 } else { 1.0 },
             flags: flag(7, FLAG_VIDEO)? | flag(8, FLAG_FAVORITE)? | flag(9, FLAG_MOTION)? | flag(10, FLAG_GIF)?,
         })
@@ -717,13 +719,14 @@ fn pack(c: &Connection, filter: &str, args: Vec<Value>) -> Result<Vec<u8>> {
 }
 
 fn pack_rows(v: Vec<Packed>) -> Vec<u8> {
-    let mut b = Vec::with_capacity(4 + v.len() * 33);
+    let mut b = Vec::with_capacity(4 + v.len() * 37);
     b.extend((v.len() as i32).to_le_bytes());
     v.iter().for_each(|p| b.extend(p.id.to_le_bytes()));
     v.iter().for_each(|p| b.extend(p.media_id.to_le_bytes()));
     v.iter().for_each(|p| b.extend(p.day.to_le_bytes()));
     v.iter().for_each(|p| b.extend(p.duration.to_le_bytes()));
     v.iter().for_each(|p| b.extend(p.color.to_le_bytes()));
+    v.iter().for_each(|p| b.extend(p.place.to_le_bytes()));
     v.iter().for_each(|p| b.extend(p.ratio.to_le_bytes()));
     b.extend(v.iter().map(|p| p.flags));
     b

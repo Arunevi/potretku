@@ -42,7 +42,7 @@ fn library(name: &str) -> (std::sync::Arc<Library>, Temp) {
 
 fn ids(packed: &[u8]) -> Vec<i64> {
     let n = i32::from_le_bytes(packed[..4].try_into().unwrap()) as usize;
-    assert_eq!(packed.len(), 4 + n * 33);
+    assert_eq!(packed.len(), 4 + n * 37);
     (0..n).map(|i| i64::from_le_bytes(packed[4 + i * 8..12 + i * 8].try_into().unwrap())).collect()
 }
 
