@@ -2,6 +2,7 @@
 
 mod cluster;
 mod dates;
+mod extra;
 mod geo;
 mod library;
 mod meta;
@@ -10,6 +11,7 @@ mod search;
 use std::fs::File;
 use std::mem::ManuallyDrop;
 
+pub use extra::*;
 pub use library::*;
 pub use meta::Meta;
 pub use search::{Chip, ChipKind};

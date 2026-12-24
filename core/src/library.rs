@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
 
 use crate::search::{self, Chip, Names, Term, fold};
+use crate::extra::SmartRule;
 use crate::{Meta, Result, cluster, dates, geo};
 
 pub const FLAG_VIDEO: u8 = 1;
@@ -50,6 +51,19 @@ CREATE TABLE album_item(album_id INTEGER NOT NULL REFERENCES album(id) ON DELETE
   PRIMARY KEY(album_id, photo_id)) WITHOUT ROWID;
 CREATE INDEX album_photo ON album_item(photo_id);
 CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+";
+
+/// Versi 2: arsip, terkunci, keterangan, tanggal dan lokasi yang diubah sendiri, album pintar, dan sidik gambar.
+const SCHEMA_2: &str = "
+ALTER TABLE photo ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE photo ADD COLUMN locked INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE photo ADD COLUMN caption TEXT;
+ALTER TABLE photo ADD COLUMN taken_set INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE photo ADD COLUMN place_set INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE photo ADD COLUMN hash INTEGER;
+ALTER TABLE album ADD COLUMN rule TEXT;
+CREATE INDEX photo_locked ON photo(locked) WHERE locked = 1;
+CREATE INDEX photo_archived ON photo(archived) WHERE archived = 1;
 ";
 
 /// Satu baris dari MediaStore.
@@ -117,6 +131,10 @@ pub struct Photo {
     pub exposure: Option<String>,
     pub focal_mm: Option<f32>,
     pub albums: Vec<String>,
+    pub album_ids: Vec<i64>,
+    pub archived: bool,
+    pub locked: bool,
+    pub caption: Option<String>,
 }
 
 /// Cukup untuk membuka file aslinya.
@@ -143,6 +161,10 @@ pub struct Album {
     pub name: String,
     pub count: i64,
     pub cover: Option<i64>,
+    /// Dua gambar lain untuk sampul bertiga.
+    pub more: Vec<i64>,
+    /// Ada isinya kalau ini album pintar.
+    pub rule: Option<SmartRule>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -165,6 +187,8 @@ pub struct Counts {
     pub screenshots: i64,
     pub motion: i64,
     pub trash: i64,
+    pub archived: i64,
+    pub locked: i64,
     pub located: i64,
     pub meta_pending: i64,
     pub cover_favorite: Option<i64>,
@@ -181,6 +205,11 @@ pub enum Source {
     Screenshots,
     Motion,
     Trash,
+    Archive,
+    Locked,
+    /// Semua foto dalam rentang hari, termasuk kedua ujungnya.
+    Days { from: i32, to: i32 },
+    Smart { rule: SmartRule },
     Folder { bucket_id: i64 },
     Album { album_id: i64 },
     Place { place_id: i64 },
@@ -204,14 +233,14 @@ pub struct Suggestion {
 
 #[derive(uniffi::Object)]
 pub struct PhotoIndex {
-    writer: Mutex<Connection>,
+    pub(crate) writer: Mutex<Connection>,
     /// Koneksi baca terpisah, supaya layar tidak menunggu pemindaian.
-    reader: Mutex<Connection>,
+    pub(crate) reader: Mutex<Connection>,
     /// Khusus pemuat gambar, supaya tidak menunggu kueri layar.
     files: Mutex<Connection>,
 }
 
-fn lock(m: &Mutex<Connection>) -> MutexGuard<'_, Connection> {
+pub(crate) fn lock(m: &Mutex<Connection>) -> MutexGuard<'_, Connection> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -226,8 +255,10 @@ fn connect(path: &str) -> Result<Connection> {
     Ok(c)
 }
 
-const SHOWN: &str = "p.gone = 0 AND p.trashed = 0 AND p.bucket_id NOT IN (SELECT bucket_id FROM folder WHERE hidden = 1)";
-const PRESENT: &str = "p.gone = 0 AND p.trashed = 0";
+/// Yang tampil di Foto, Tempat, dan Cari.
+pub(crate) const SHOWN: &str = "p.gone = 0 AND p.trashed = 0 AND p.locked = 0 AND p.archived = 0 AND p.bucket_id NOT IN (SELECT bucket_id FROM folder WHERE hidden = 1)";
+/// Yang masih ada di HP dan tidak dikunci.
+pub(crate) const PRESENT: &str = "p.gone = 0 AND p.trashed = 0 AND p.locked = 0";
 
 #[uniffi::export]
 impl PhotoIndex {
@@ -241,6 +272,12 @@ impl PhotoIndex {
             tx.pragma_update(None, "user_version", 1)?;
             tx.commit()?;
         }
+        if version < 2 {
+            let tx = c.transaction()?;
+            tx.execute_batch(SCHEMA_2)?;
+            tx.pragma_update(None, "user_version", 2)?;
+            tx.commit()?;
+        }
         Ok(Arc::new(Self { reader: Mutex::new(connect(&path)?), files: Mutex::new(connect(&path)?), writer: Mutex::new(c) }))
     }
 
@@ -251,7 +288,7 @@ impl PhotoIndex {
         let mut changed = 0;
         {
             let mut old = tx.prepare_cached(
-                "SELECT id, modified, size, trashed, path || name, gone, bucket_id, taken, taken_guess, width, height FROM photo WHERE media_id = ?",
+                "SELECT id, modified, size, trashed, path || name, gone, bucket_id, taken, taken_guess, width, height, taken_set FROM photo WHERE media_id = ?",
             )?;
             // Foto yang sempat hilang lalu muncul lagi dengan nomor baru tetap memakai baris lamanya,
             // sehingga favorit dan albumnya tidak ikut hilang.
@@ -276,15 +313,15 @@ impl PhotoIndex {
                 let known = m.taken_local.filter(|t| *t > 0);
                 let guess = known.is_none();
                 let taken = known.or_else(|| dates::from_file_name(name)).unwrap_or(m.modified_local);
-                type Old = (i64, i64, i64, bool, String, bool, i64, i64, bool, i32, i32);
+                type Old = (i64, i64, i64, bool, String, bool, i64, i64, bool, i32, i32, bool);
                 let prev: Option<Old> = old
                     .query_row([m.media_id], |r| {
-                        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?, r.get(10)?))
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?, r.get(10)?, r.get(11)?))
                     })
                     .optional()?;
                 // Waktu dari EXIF lebih tepat daripada tebakan.
                 let taken = match &prev {
-                    Some(p) if guess && !p.8 => p.7,
+                    Some(p) if p.11 || (guess && !p.8) => p.7,
                     _ => taken,
                 };
                 if let Some(p) = &prev
@@ -296,7 +333,7 @@ impl PhotoIndex {
                 {
                     continue;
                 }
-                let guess = guess && prev.as_ref().is_none_or(|p| p.8);
+                let guess = guess && prev.as_ref().is_none_or(|p| p.8 && !p.11);
                 folder.execute(params![m.bucket_id, m.bucket, m.path])?;
                 let day = taken.div_euclid(86_400);
                 let month = dates::civil_from_days(day).1;
@@ -337,7 +374,8 @@ impl PhotoIndex {
         }
         const MISSING: &str = "gone = 0 AND media_id NOT IN (SELECT id FROM seen)";
         let kept = tx.execute(
-            &format!("UPDATE photo SET gone = 1, media_id = NULL WHERE {MISSING} AND (favorite = 1 OR id IN (SELECT photo_id FROM album_item))"),
+            &format!("UPDATE photo SET gone = 1, media_id = NULL WHERE {MISSING} AND (favorite = 1 OR archived = 1 OR locked = 1 OR caption IS NOT NULL
+                   OR taken_set = 1 OR place_set = 1 OR id IN (SELECT photo_id FROM album_item))"),
             [],
         )?;
         let dropped = tx.execute(&format!("DELETE FROM photo WHERE {MISSING}"), [])?;
@@ -362,17 +400,10 @@ impl PhotoIndex {
         let mut c = lock(&self.writer);
         let tx = c.transaction()?;
         for (r, p) in rows.iter().zip(places) {
-            let place_id: Option<i64> = match p {
-                Some(p) => {
-                    tx.prepare_cached("INSERT OR IGNORE INTO place(key,name,region,country,country_en,lat,lon) VALUES(?,?,?,?,?,?,?)")?
-                        .execute(params![p.key, p.name, p.region, p.country, p.country_en, p.lat, p.lon])?;
-                    Some(tx.prepare_cached("SELECT id FROM place WHERE key = ?")?.query_row([p.key], |r| r.get(0))?)
-                }
-                None => None,
-            };
+            let place_id = place_row(&tx, p)?;
             let m = &r.meta;
             tx.prepare_cached(
-                "UPDATE photo SET meta_state=?2, lat=?3, lon=?4, place_id=?5, camera=?6, lens=?7, iso=?8, f_number=?9, exposure=?10,
+                "UPDATE photo SET meta_state=?2, lat=IIF(place_set, lat, ?3), lon=IIF(place_set, lon, ?4), place_id=IIF(place_set, place_id, ?5), camera=?6, lens=?7, iso=?8, f_number=?9, exposure=?10,
                    focal=?11, motion=?12 WHERE id=?1",
             )?
             .execute(params![
@@ -419,7 +450,12 @@ impl PhotoIndex {
             Source::Screenshots => (format!("{PRESENT} AND p.screenshot = 1"), vec![]),
             Source::Motion => (format!("{SHOWN} AND p.motion = 1"), vec![]),
             Source::Trash => ("p.gone = 0 AND p.trashed = 1".into(), vec![]),
+            Source::Archive => (format!("{PRESENT} AND p.archived = 1"), vec![]),
+            Source::Locked => ("p.gone = 0 AND p.trashed = 0 AND p.locked = 1".into(), vec![]),
+            Source::Days { from, to } => (format!("{SHOWN} AND p.day BETWEEN {from} AND {to}"), vec![]),
+            Source::Smart { rule } => rule.filter(),
             Source::Folder { bucket_id } => (format!("{PRESENT} AND p.bucket_id = ?"), vec![bucket_id.into()]),
+            Source::Album { album_id } if rule_of(&c, album_id)?.is_some() => rule_of(&c, album_id)?.unwrap_or_default().filter(),
             Source::Album { album_id } => {
                 (format!("{PRESENT} AND p.id IN (SELECT photo_id FROM album_item WHERE album_id = ?)"), vec![album_id.into()])
             }
@@ -442,9 +478,9 @@ impl PhotoIndex {
             .query_row([id], photo_row)
             .optional()?;
         let Some(mut p) = p else { return Ok(None) };
-        p.albums = c
-            .prepare_cached("SELECT a.name FROM album a JOIN album_item i ON i.album_id = a.id WHERE i.photo_id = ? ORDER BY a.name")?
-            .query_map([id], |r| r.get(0))?
+        (p.album_ids, p.albums) = c
+            .prepare_cached("SELECT a.id, a.name FROM album a JOIN album_item i ON i.album_id = a.id WHERE i.photo_id = ? ORDER BY a.name")?
+            .query_map([id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
         Ok(Some(p))
     }
@@ -490,6 +526,8 @@ impl PhotoIndex {
         n.favorites = one(&format!("{PRESENT} AND p.favorite = 1"))?;
         n.screenshots = one(&format!("{PRESENT} AND p.screenshot = 1"))?;
         n.trash = one("p.gone = 0 AND p.trashed = 1")?;
+        n.archived = one(&format!("{PRESENT} AND p.archived = 1"))?;
+        n.locked = one("p.gone = 0 AND p.trashed = 0 AND p.locked = 1")?;
         n.meta_pending = one(&format!("{PRESENT} AND p.meta_state = 0"))?;
         let cover = |w: &str| {
             c.query_row(&format!("SELECT id FROM photo p WHERE {w} ORDER BY taken DESC, id DESC LIMIT 1"), [], |r| r.get::<_, i64>(0)).optional()
@@ -522,14 +560,28 @@ impl PhotoIndex {
 
     pub fn albums(&self) -> Result<Vec<Album>> {
         let c = lock(&self.reader);
-        let mut s = c.prepare_cached(
-            "SELECT a.id, a.name, COUNT(p.id), COALESCE((SELECT id FROM photo WHERE id = a.cover AND gone = 0 AND trashed = 0), p.id), MAX(p.taken)
-             FROM album a LEFT JOIN album_item i ON i.album_id = a.id
-             LEFT JOIN photo p ON p.id = i.photo_id AND p.gone = 0 AND p.trashed = 0
-             GROUP BY a.id ORDER BY a.created DESC, a.id DESC",
-        )?;
-        let v = s.query_map([], |r| Ok(Album { id: r.get(0)?, name: r.get(1)?, count: r.get(2)?, cover: r.get(3)? }))?;
-        Ok(v.collect::<rusqlite::Result<_>>()?)
+        let rows: Vec<(i64, String, Option<i64>, Option<String>)> = c
+            .prepare_cached("SELECT id, name, cover, rule FROM album ORDER BY created DESC, id DESC")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut out = Vec::with_capacity(rows.len());
+        for (id, name, chosen, rule) in rows {
+            let rule = rule.map(|r| SmartRule::parse(&r));
+            let (filter, args) = match &rule {
+                Some(r) => r.filter(),
+                None => (format!("{PRESENT} AND p.id IN (SELECT photo_id FROM album_item WHERE album_id = ?)"), vec![id.into()]),
+            };
+            let mut all: Vec<i64> = c
+                .prepare_cached(&format!("SELECT p.id FROM photo p WHERE {filter} ORDER BY p.taken DESC, p.id DESC"))?
+                .query_map(params_from_iter(args), |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            let count = all.len() as i64;
+            let cover = chosen.filter(|c| all.contains(c)).or(all.first().copied());
+            all.retain(|i| Some(*i) != cover);
+            let more = if all.len() > 1 { vec![all[all.len() / 3], all[all.len() * 2 / 3]] } else { vec![] };
+            out.push(Album { id, name, count, cover, more, rule });
+        }
+        Ok(out)
     }
 
     pub fn create_album(&self, name: String, now: i64) -> Result<i64> {
@@ -599,11 +651,12 @@ impl PhotoIndex {
     }
 
     /// Kumpulan foto di peta untuk semua tingkat zoom. Bentuknya dijelaskan di `cluster::Tree::pack`.
-    pub fn map_tree(&self) -> Result<Vec<u8>> {
+    /// `from` dan `to` membatasi hari pengambilannya.
+    pub fn map_tree(&self, from: i32, to: i32) -> Result<Vec<u8>> {
         let points = {
             let c = lock(&self.reader);
             let mut s = c.prepare_cached(&format!(
-                "SELECT p.id, p.lat, p.lon FROM photo p WHERE {SHOWN} AND p.lat IS NOT NULL ORDER BY p.taken DESC, p.id DESC"
+                "SELECT p.id, p.lat, p.lon FROM photo p WHERE {SHOWN} AND p.lat IS NOT NULL AND p.day BETWEEN {from} AND {to} ORDER BY p.taken DESC, p.id DESC"
             ))?;
             let v = s.query_map([], |r| Ok(cluster::Point { id: r.get(0)?, lat: r.get(1)?, lon: r.get(2)? }))?;
             v.collect::<rusqlite::Result<Vec<_>>>()?
@@ -635,12 +688,19 @@ impl PhotoIndex {
                 Term::Screenshot => kinds.push("p.screenshot = 1".to_string()),
                 Term::Motion => kinds.push("p.motion = 1".to_string()),
                 Term::Favorite => sql += " AND p.favorite = 1",
-                Term::Album(a) => sql += &format!(" AND p.id IN (SELECT photo_id FROM album_item WHERE album_id = {a})"),
+                Term::Album(a) => match rule_of(&c, *a)? {
+                    Some(r) => {
+                        let (f, v) = r.filter();
+                        sql += &format!(" AND {f}");
+                        args.extend(v);
+                    }
+                    None => sql += &format!(" AND p.id IN (SELECT photo_id FROM album_item WHERE album_id = {a})"),
+                },
                 Term::Folder(f) => sql += &format!(" AND p.bucket_id = {f}"),
                 Term::Text(w) => {
-                    sql += " AND (p.name LIKE ? ESCAPE '\\' OR p.path LIKE ? ESCAPE '\\' OR p.camera LIKE ? ESCAPE '\\')";
+                    sql += " AND (p.name LIKE ? ESCAPE '\\' OR p.path LIKE ? ESCAPE '\\' OR p.camera LIKE ? ESCAPE '\\' OR p.caption LIKE ? ESCAPE '\\')";
                     let like = format!("%{}%", w.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
-                    args.extend([like.clone().into(), like.clone().into(), like.into()]);
+                    args.extend([like.clone().into(), like.clone().into(), like.clone().into(), like.into()]);
                 }
             }
         }
@@ -687,6 +747,18 @@ impl PhotoIndex {
             .execute("INSERT INTO setting VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![key, value])?;
         Ok(())
     }
+}
+
+pub(crate) fn place_row(c: &Connection, p: Option<geo::Place>) -> Result<Option<i64>> {
+    let Some(p) = p else { return Ok(None) };
+    c.prepare_cached("INSERT OR IGNORE INTO place(key,name,region,country,country_en,lat,lon) VALUES(?,?,?,?,?,?,?)")?
+        .execute(params![p.key, p.name, p.region, p.country, p.country_en, p.lat, p.lon])?;
+    Ok(Some(c.prepare_cached("SELECT id FROM place WHERE key = ?")?.query_row([p.key], |r| r.get(0))?))
+}
+
+fn rule_of(c: &Connection, album_id: i64) -> Result<Option<SmartRule>> {
+    let r: Option<Option<String>> = c.prepare_cached("SELECT rule FROM album WHERE id = ?")?.query_row([album_id], |r| r.get(0)).optional()?;
+    Ok(r.flatten().map(|r| SmartRule::parse(&r)))
 }
 
 /// `.trashed-1700000000-IMG_1.jpg` menjadi `IMG_1.jpg`.
@@ -771,6 +843,10 @@ fn photo_row(r: &Row) -> rusqlite::Result<Photo> {
         exposure: r.get("exposure")?,
         focal_mm: r.get::<_, Option<f64>>("focal")?.map(|v| v as f32),
         albums: vec![],
+        album_ids: vec![],
+        archived: r.get("archived")?,
+        locked: r.get("locked")?,
+        caption: r.get("caption")?,
     })
 }
 

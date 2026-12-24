@@ -109,6 +109,24 @@ pub fn lookup(lat: f64, lon: f64) -> Option<Place> {
     best.map(|(_, i)| place(ix, i))
 }
 
+/// Tempat yang namanya diawali `query`, yang penduduknya terbanyak lebih dulu.
+pub fn find(query: &str, limit: usize) -> Vec<Place> {
+    let q = crate::search::fold(query);
+    if q.is_empty() {
+        return vec![];
+    }
+    let ix = index();
+    let mut hit: Vec<(bool, u32, usize)> = (0..ix.n)
+        .filter_map(|i| {
+            let p = 20 + i * ROW;
+            let n = crate::search::fold(&text(ix, u32_at(p + 12)));
+            (n.starts_with(&q) || n.contains(&format!(" {q}"))).then(|| (n == q, u32_at(p + 8), i))
+        })
+        .collect();
+    hit.sort_by_key(|h| std::cmp::Reverse((h.0, h.1)));
+    hit.into_iter().take(limit).map(|h| place(ix, h.2)).collect()
+}
+
 fn place(ix: &Index, i: usize) -> Place {
     debug_assert!(i < ix.n);
     let p = 20 + i * ROW;
