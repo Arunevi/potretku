@@ -82,8 +82,15 @@ klik Buang
 shot 15-konfirmasi-android 2.5
 klik Allow
 shot 16-setelah-dibuang 2
+klik Album
+sleep 1
+klik Sampah
+shot 17-sampah 2
+adb shell input keyevent BACK
+sleep 1
+klik Foto
 adb shell cmd uimode night yes
-shot 17-gelap 2
+shot 18-gelap 2
 adb shell cmd uimode night no
 adb shell dumpsys meminfo $app | grep -E 'TOTAL PSS|Graphics|Native Heap|Java Heap' | head -4
 adb logcat -d > "$out/logcat.txt"

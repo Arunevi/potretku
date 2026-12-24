@@ -29,6 +29,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import site.potretku.core.PhotoIndex
 import site.potretku.core.Source as CoreSource
@@ -70,6 +72,7 @@ class AndroidBackend(private val context: Context) : Backend {
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private var activity: MainActivity? = null
     private var idle: Job? = null
+    private val scanning = Mutex()
 
     init {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -123,12 +126,14 @@ class AndroidBackend(private val context: Context) : Backend {
 
     // --- Pemindaian ---
 
-    private suspend fun rescan() {
-        if (access.value == Access.None) return
+    private suspend fun rescan() = scanning.withLock {
+        if (access.value == Access.None) return@withLock
         val news = io { runCatching { scanner.scan(::changed) }.getOrDefault(false) }
         if (news) {
             images.retry()
             changed()
+            // Lokasi foto baru didahulukan daripada sisa gambar kecil foto lama.
+            idle?.cancel()
         }
         if (idle?.isActive != true) idle = scope.launch { background() }
     }

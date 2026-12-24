@@ -183,6 +183,12 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
         }
     }
 
+    /** Aplikasi lain butuh memori selagi galeri di belakang. */
+    fun trim() {
+        medium.trimToSize(medium.maxSize() / 4)
+        small.trimToSize(small.maxSize() / 2)
+    }
+
     private fun Bitmap.shrink(short: Int): Bitmap {
         val k = short / min(width, height).toFloat()
         // Gambar yang sangat panjang tidak boleh memakan memori berlipat.
