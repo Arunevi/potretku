@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +57,8 @@ import site.potretku.ui.Source
 import site.potretku.ui.Suggestion
 import site.potretku.ui.Timeline
 import site.potretku.ui.VideoControl
+
+private const val TAG = "Potretku"
 
 /** Menghubungkan tampilan dengan inti Rust, MediaStore, dan konfirmasi dari Android. */
 class AndroidBackend(private val context: Context) : Backend {
@@ -128,7 +131,9 @@ class AndroidBackend(private val context: Context) : Backend {
 
     private suspend fun rescan() = scanning.withLock {
         if (access.value == Access.None) return@withLock
-        val news = io { runCatching { scanner.scan(::changed) }.getOrDefault(false) }
+        val start = System.nanoTime()
+        val news = io { runCatching { scanner.scan(::changed) }.onFailure { Log.w(TAG, "Pemindaian gagal", it) }.getOrDefault(false) }
+        Log.i(TAG, "Pemindaian ${since(start)} ms, berubah: $news")
         if (news) {
             images.retry()
             changed()
@@ -141,7 +146,8 @@ class AndroidBackend(private val context: Context) : Backend {
     /** Membaca lokasi, lalu menyiapkan gambar kecil semua foto. Berhenti saat aplikasi ditinggal, dan lanjut lagi nanti. */
     private suspend fun background() = io {
         var total = library.counts().metaPending.toInt()
-        var told = System.nanoTime()
+        val began = System.nanoTime()
+        var told = began
         while (scope.isActive) {
             val batch = library.pendingMeta(96u)
             if (batch.isEmpty()) break
@@ -156,18 +162,26 @@ class AndroidBackend(private val context: Context) : Backend {
             }
             delay(8)
         }
+        if (total > 0) Log.i(TAG, "Info $total foto dibaca dalam ${since(began)} ms")
         if (scan.value != null || total > 0) {
             withContext(Dispatchers.Main) { scan.value = null }
             changed()
         }
         val ids = Timeline.unpack(library.timeline(CoreSource.All)).ids
+        var made = 0
         for ((n, id) in ids.withIndex()) {
-            if (images.prepare(id)) delay(4)
+            if (images.prepare(id)) {
+                made++
+                delay(4)
+            }
             if (n % 400 == 399) saveColors()
             kotlinx.coroutines.yield()
         }
         saveColors()
+        if (made > 0) Log.i(TAG, "$made gambar kecil disiapkan, selesai ${since(began)} ms")
     }
+
+    private fun since(start: Long) = (System.nanoTime() - start) / 1_000_000
 
     private fun saveColors() {
         val c = images.drainColors()

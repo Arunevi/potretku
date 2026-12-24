@@ -15,14 +15,36 @@ klik() {
   local at
   at=$(adb shell cat /sdcard/layar.xml | python3 -c '
 import re, sys
-for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
-    if re.search(r"(text|content-desc)=\"" + re.escape(sys.argv[1]), n):
+semua = re.findall(r"<node [^>]*>", sys.stdin.read())
+nama = r"(text|content-desc)=\"" + re.escape(sys.argv[1])
+# Yang persis sama didahulukan daripada yang hanya berawalan sama.
+for n in [n for n in semua if re.search(nama + "\"", n)] + [n for n in semua if re.search(nama, n)]:
+    if n:
         a, b, c, d = map(int, re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n).groups())
         print((a + c) // 2, (b + d) // 2)
         break' "$1")
   if [ -n "$at" ]; then adb shell input tap $at; else echo "TIDAK KETEMU: $1"; fi
 }
-frame() { echo "== $1"; adb shell dumpsys gfxinfo $app | grep -E 'Total frames|Janky frames:|50th|90th|95th|99th|Slow UI|Slow bitmap' | sort -u; adb shell dumpsys gfxinfo $app reset >/dev/null; }
+# Waktu per tahap di utas tampilan. Angka GPU diabaikan karena emulator menggambar dengan CPU.
+frame() {
+  echo "== $1"
+  adb shell dumpsys gfxinfo $app framestats | python3 -c '
+import sys
+rows, head = [], None
+for l in sys.stdin:
+    c = l.strip().rstrip(",").split(",")
+    if c[0] == "Flags": head = c
+    elif head and len(c) == len(head) and c[0] == "0": rows.append(dict(zip(head, map(int, c))))
+def tahap(nama, a, b):
+    v = sorted((r[b] - r[a]) / 1e6 for r in rows)
+    if v: print(f"{nama:22} tengah {v[len(v) // 2]:6.1f} ms   p90 {v[len(v) * 9 // 10]:6.1f} ms   terburuk {v[-1]:6.1f} ms")
+print(len(rows), "frame")
+tahap("masukan dan animasi", "HandleInputStart", "PerformTraversalsStart")
+tahap("susun", "PerformTraversalsStart", "DrawStart")
+tahap("catat gambar", "DrawStart", "SyncQueued")
+tahap("kirim ke GPU", "SyncStart", "SwapBuffers")'
+  adb shell dumpsys gfxinfo $app reset >/dev/null
+}
 
 python3 alat/buat_foto_uji.py /tmp/foto "$jumlah"
 tar -C /tmp/foto -cf /tmp/foto.tar .
@@ -44,6 +66,7 @@ adb shell am start -W -n $app/.MainActivity | grep TotalTime
 shot 02-memindai 1
 shot 03-hari 10
 adb shell am force-stop $app
+adb logcat -d -s Potretku:I | tail -20
 echo "== buka kedua"
 adb shell am start -W -n $app/.MainActivity | grep TotalTime
 sleep 3
@@ -65,14 +88,19 @@ sleep 1
 adb shell input keyevent BACK
 shot 09-kembali 1
 frame "penampil"
+# Gulir ke atas sedikit supaya bilah bawah muncul lagi.
+adb shell input swipe $X $((H * 4 / 10)) $X $((H * 6 / 10)) 200
+sleep 1.5
 klik Tempat
 shot 10-tempat 4
 frame "peta"
 klik Album
 shot 11-album 2
-klik Cari
-shot 12-cari 2
 klik Foto
+sleep 1
+klik "Atur tampilan"
+shot 12-kerapatan 1.5
+adb shell input keyevent BACK
 sleep 1
 adb shell input swipe $((W / 4)) $((H / 2)) $((W / 4)) $((H / 2)) 700
 shot 13-pilih 1
