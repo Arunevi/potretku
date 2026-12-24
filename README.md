@@ -4,12 +4,18 @@ Galeri foto pribadi yang cepat. Fotomu tersusun menurut tanggal dan tempat, dan 
 
 Yang ada sekarang adalah **Tahap 1, galeri di Android**:
 
-- Lima kerapatan dari Tahun sampai Besar, diganti dengan cubitan.
-- Penampil foto, video, dan foto bergerak, lengkap dengan perbesaran tajam dan info foto.
-- Peta tempat yang jalan tanpa internet, dan daftar kota.
-- Album sendiri, folder HP, favorit, video, tangkapan layar, dan sampah.
+- Lima kerapatan dari Tahun sampai Besar, diganti dengan cubitan, dan lompat ke bulan mana pun.
+- Kilas balik dari perjalanan dan hari yang sama di tahun lalu, diputar sebagai cerita.
+- Penampil foto, video, dan foto bergerak, lengkap dengan perbesaran tajam, keterangan, tanggal, dan lokasi yang bisa diubah.
+- Editor: cahaya dan warna, filter, potong, putar, dan luruskan. Hasilnya disimpan sebagai foto baru.
+- Bagikan dalam ukuran asli atau lebih kecil, dengan lokasi dibuang dari salinannya.
+- Album sendiri, album pintar yang terisi menurut aturan, arsip, folder terkunci, favorit, tangkapan layar, dan sampah.
+- Peta tempat yang jalan tanpa internet, dengan rentang waktu, jejak, dan pemutar perjalanan.
+- Foto mirip, untuk memilih yang terbaik dari jepretan beruntun.
 - Cari dengan kata biasa, misalnya `video Bandung 2022`.
 - Tema terang dan gelap, lima warna, dan pilihan mengurangi gerak.
+
+Tanggal, lokasi, dan keterangan yang diubah hanya dicatat di Potretku, file fotonya tetap. Folder terkunci menyembunyikan foto di dalam Potretku saja: filenya tidak dienkripsi, jadi aplikasi galeri lain masih bisa melihatnya.
 
 Potretku tidak meminta izin internet, jadi foto dan lokasinya tidak bisa keluar dari HP lewat aplikasi ini. Membuang dan menghapus foto selalu lewat konfirmasi Android.
 
