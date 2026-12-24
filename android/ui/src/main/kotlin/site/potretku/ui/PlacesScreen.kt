@@ -220,7 +220,8 @@ fun PlacesScreen(app: AppState, insets: PaddingValues, active: Boolean) {
 
         if (!places.isNullOrEmpty()) Box(
             Modifier.align(Alignment.BottomCenter).padding(bottom = card).padding(horizontal = 10.dp).fillMaxWidth()
-                .shadow(20.dp, RoundedCornerShape(26.dp), ambientColor = Color(0x33000000), spotColor = Color(0x40000000)).clip(RoundedCornerShape(26.dp)).background(p.raised),
+                .shadow(20.dp, RoundedCornerShape(26.dp), ambientColor = Color(0x33000000), spotColor = Color(0x40000000)).clip(RoundedCornerShape(26.dp)).background(p.raised)
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
         ) {
             AnimatedContent(group, transitionSpec = { ContentTransform(fadeIn(tween(200)), fadeOut(tween(120))) }, label = "kartu") { g ->
                 if (g == null) CityCard(app, places!!, map, range) else GroupCard(app, g, places!!) {

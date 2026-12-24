@@ -61,20 +61,21 @@ fun Label(text: String, style: TextStyle, modifier: Modifier = Modifier, maxLine
 fun Modifier.press(label: String? = null, enabled: Boolean = true, scale: Float = 0.94f, onClick: () -> Unit): Modifier = composed {
     var down by remember { mutableStateOf(false) }
     val s by animateFloatAsState(if (down) scale else 1f, motion(LocalReduceMotion.current, pegas(700f, 0.62f)))
-    graphicsLayer {
-        scaleX = s
-        scaleY = s
-    }
-        .pointerInput(enabled) {
-            if (enabled) awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
-                down = true
-                waitForUpOrCancellation()
-                down = false
-            }
+    // Sentuhan diukur sebelum mengecil, supaya ketukan di tepi tombol tidak lepas.
+    pointerInput(enabled) {
+        if (enabled) awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            down = true
+            waitForUpOrCancellation()
+            down = false
         }
+    }
         .clickable(remember { MutableInteractionSource() }, null, enabled, label, Role.Button, onClick)
         .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
+        .graphicsLayer {
+            scaleX = s
+            scaleY = s
+        }
 }
 
 @Composable

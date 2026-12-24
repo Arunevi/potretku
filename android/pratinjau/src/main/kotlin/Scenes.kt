@@ -69,7 +69,7 @@ app.changeTheme(ThemeChoice.Dark); repeat(40) { Thread.sleep(8); s.frames(1) }; 
         app.pick(Tab.Places); repeat(40) { Thread.sleep(15); s.frames(1) }
         s.tap(50f, 118f); repeat(150) { Thread.sleep(8); s.frames(1) }; s.shot("peta-7-jalan")
         s.tap(60f, 118f); repeat(30) { s.frames(1) }; s.tap(355f, 250f); repeat(20) { s.frames(1) }; s.tap(355f, 206f); repeat(100) { Thread.sleep(8); s.frames(1) }; s.shot("peta-8-jejak")
-        s.drag(20f, 553f, 190f, 553f, 8); repeat(40) { Thread.sleep(8); s.frames(1) }; s.shot("peta-9-rentang")
+        s.drag(34f, 553f, 190f, 553f, 8); repeat(40) { Thread.sleep(8); s.frames(1) }; s.shot("peta-9-rentang")
         s
     },
     "sisa" to {
@@ -103,14 +103,16 @@ app.changeTheme(ThemeChoice.Dark); repeat(40) { Thread.sleep(8); s.frames(1) }; 
         run(20)
         val g = app.grids[Source.All]!!
         val i = (0 until g.timeline.size).first { !g.timeline.isVideo(it) }
+        if (System.getenv("PENDEK") == null) {
         app.openViewer(g, i, 0f, 0f, false); run(50); s.shot("olah-1-lihat")
         app.viewer!!.showInfo(true); run(50); s.shot("olah-2-info"); app.viewer!!.showInfo(false); run(30)
         shareSheet(app, listOf(g.timeline.ids[i])); run(40); s.shot("olah-3-bagi"); app.back(); run(30)
         dateSheet(app, listOf(g.timeline.ids[i])); run(40); s.shot("olah-4-tanggal"); app.back(); run(30)
         placeSheet(app, listOf(g.timeline.ids[i])); run(40); s.shot("olah-5-lokasi"); app.back(); run(30)
+        }
         app.edit(g.timeline.ids[i]); run(60); s.shot("olah-6-atur")
-        s.tap(195f, 790f); run(40); s.tap(210f, 640f); run(30); s.shot("olah-7-filter")
-        s.tap(320f, 790f); run(40); s.tap(200f, 630f); run(30); app.editing!!.let { it.edit = it.edit.copy(tilt = 8f) }; run(30); s.shot("olah-8-potong")
+        s.tap(195f, 812f); run(40); s.tap(270f, 640f); run(30); s.shot("olah-7-filter")
+        s.tap(320f, 812f); run(40); s.tap(200f, 630f); run(30); app.editing!!.let { it.edit = it.edit.copy(tilt = 8f) }; run(30); s.shot("olah-8-potong")
         app.changeTheme(ThemeChoice.Dark); run(20); s.shot("olah-9-gelap")
         s
     },
