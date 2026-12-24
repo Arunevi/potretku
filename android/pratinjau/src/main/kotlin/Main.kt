@@ -120,10 +120,10 @@ class SampleImages(dir: File, val count: Int) : ImageSource {
         return s.makeImageSnapshot().toComposeImageBitmap()
     }
     override fun peek(id: Long, size: ThumbSize): Thumb? = cache.getOrPut(file(id) to size) { Thumb(scaled(raw[file(id)], size.px)) }
-    override fun want(owner: Any, t: Timeline, indices: IntArray, size: ThumbSize) = Unit
+    override fun want(owner: Any, ids: LongArray, size: ThumbSize) = Unit
     override suspend fun thumb(id: Long, size: ThumbSize) = peek(id, size)
-    override suspend fun full(id: Long, mediaId: Long, maxPx: Int): ImageBitmap = raw[file(id)].toComposeImageBitmap()
-    override suspend fun region(id: Long, mediaId: Long, part: Rect, maxPx: Int): ImageBitmap? = null
+    override suspend fun full(id: Long, maxPx: Int): ImageBitmap = raw[file(id)].toComposeImageBitmap()
+    override suspend fun region(id: Long, part: Rect, maxPx: Int): ImageBitmap? = null
 }
 
 fun sampleTimeline(images: SampleImages, n: Int, today: Int): Timeline {

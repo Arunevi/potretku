@@ -41,9 +41,11 @@ class AppState(val backend: Backend, val scope: CoroutineScope) {
     val overlays = Overlays()
     var viewer by mutableStateOf<ViewerState?>(null)
         private set
-    private var viewerGrid: GridState? = null
+    private var viewerOwner: Any? = null
 
     var theme by mutableStateOf(ThemeChoice.entries.find { it.key == backend.setting("tema") } ?: ThemeChoice.System)
+        private set
+    var accent by mutableStateOf(Accent.entries.find { it.key == backend.setting("aksen") } ?: Accent.Kesumba)
         private set
     var density by mutableStateOf(Density5.entries.find { it.name == backend.setting("kerapatan") } ?: Density5.Day)
         private set
@@ -62,6 +64,11 @@ class AppState(val backend: Backend, val scope: CoroutineScope) {
     fun changeTheme(t: ThemeChoice) {
         theme = t
         backend.putSetting("tema", t.key)
+    }
+
+    fun changeAccent(a: Accent) {
+        accent = a
+        backend.putSetting("aksen", a.key)
     }
 
     fun changeDensity(d: Density5) {
@@ -109,31 +116,32 @@ class AppState(val backend: Backend, val scope: CoroutineScope) {
 
     // --- Penampil ---
 
-    fun openViewer(grid: GridState, index: Int, topClear: Float, bottomClear: Float, reduce: Boolean) {
-        if (viewer != null) return
-        viewerGrid = grid
-        viewer = ViewerState(
-            grid.timeline, index, scope, backend.images,
-            cell = { id, reveal -> grid.cellRect(id, reveal, topClear, bottomClear) },
-            onHide = { grid.hidden = it },
-            onClosed = {
-                viewer = null
-                viewerGrid = null
-            },
-            reduceMotion = reduce,
-        )
+    /**
+     * Membuka foto ke-[index] dari [t]. [cell] memberi letak foto di layar asal, [owner] dipakai
+     * supaya penampil ikut saat isi layar asalnya berubah.
+     */
+    fun openViewer(owner: Any, t: Timeline, index: Int, reduce: Boolean, cell: (Long, Boolean) -> androidx.compose.ui.geometry.Rect?, onHide: (Long) -> Unit) {
+        if (viewer != null || t.isEmpty) return
+        viewerOwner = owner
+        viewer = ViewerState(t, index, scope, backend.images, cell, onHide, {
+            viewer = null
+            viewerOwner = null
+        }, reduce)
     }
 
-    /** Dipanggil grid saat isinya berubah, supaya penampil ikut. */
-    fun gridChanged(grid: GridState) {
+    fun openViewer(grid: GridState, index: Int, topClear: Float, bottomClear: Float, reduce: Boolean) =
+        openViewer(grid, grid.timeline, index, reduce, { id, reveal -> grid.cellRect(id, reveal, topClear, bottomClear) }) { grid.hidden = it }
+
+    /** Dipanggil saat isi layar asal berubah. */
+    fun sourceChanged(owner: Any, t: Timeline) {
         val v = viewer ?: return
-        if (viewerGrid !== grid) return
-        if (!v.submit(grid.timeline)) {
-            grid.hidden = -1L
-            viewer = null
-            viewerGrid = null
-        }
+        if (viewerOwner !== owner || v.submit(t)) return
+        (owner as? GridState)?.hidden = -1L
+        viewer = null
+        viewerOwner = null
     }
+
+    fun gridChanged(grid: GridState) = sourceChanged(grid, grid.timeline)
 
     // --- Tindakan pada foto ---
 

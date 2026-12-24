@@ -319,7 +319,7 @@ class ViewerState(
             )
             if (part.width <= 0f || part.height <= 0f) return@launch
             val at = id
-            val b = images.region(at, timeline.mediaIds[index], part, (max(size.width, size.height) * 1.3f).toInt()) ?: return@launch
+            val b = images.region(at, part, (max(size.width, size.height) * 1.3f).toInt()) ?: return@launch
             if (at == id) detail = Detail(at, part, Thumb(b))
         }
     }
@@ -382,7 +382,7 @@ class ViewerState(
                 val i = index + d
                 if (i !in 0 until timeline.size || sharp.containsKey(timeline.ids[i])) continue
                 val at = timeline.ids[i]
-                images.full(at, timeline.mediaIds[i], px)?.let { sharp[at] = Thumb(it) }
+                images.full(at, px)?.let { sharp[at] = Thumb(it) }
             }
             val keep = (index - 2..index + 2).mapNotNull { timeline.ids.getOrNull(it) }.toSet()
             sharp.keys.filter { it !in keep }.forEach(sharp::remove)

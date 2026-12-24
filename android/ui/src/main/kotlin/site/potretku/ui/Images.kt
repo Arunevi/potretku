@@ -40,16 +40,16 @@ interface ImageSource {
     fun peek(id: Long, size: ThumbSize): Thumb?
 
     /** Mengganti antrean milik [owner]: yang paling penting lebih dulu. Permintaan lama yang belum jalan dibuang. */
-    fun want(owner: Any, t: Timeline, indices: IntArray, size: ThumbSize)
+    fun want(owner: Any, ids: LongArray, size: ThumbSize)
 
     /** Satu gambar kecil, untuk sampul dan daftar. */
     suspend fun thumb(id: Long, size: ThumbSize = ThumbSize.Medium): Thumb?
 
     /** Foto utuh, sisi terpanjang kira-kira [maxPx]. */
-    suspend fun full(id: Long, mediaId: Long, maxPx: Int): ImageBitmap?
+    suspend fun full(id: Long, maxPx: Int): ImageBitmap?
 
     /** Potongan foto dalam ketajaman penuh. [part] memakai pecahan 0 sampai 1. */
-    suspend fun region(id: Long, mediaId: Long, part: Rect, maxPx: Int): ImageBitmap?
+    suspend fun region(id: Long, part: Rect, maxPx: Int): ImageBitmap?
 }
 
 /** Menggambar [thumb] memenuhi [dst], dipotong di tengah, dengan sudut membulat. */

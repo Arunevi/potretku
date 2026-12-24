@@ -17,7 +17,7 @@ fun scenes(out: File, images: SampleImages): Map<String, () -> Stage> = mapOf(
         lateinit var g: GridState
         val sel = Selection()
         val s = Stage(out) {
-            PotretkuTheme(ThemeChoice.Light, jakarta) {
+            PotretkuTheme(ThemeChoice.Light, Accent.Kesumba, jakarta) {
                 val scope = rememberCoroutineScope()
                 g = remember { GridState(scope).also { it.submit(t) } }
                 Box(Modifier.fillMaxSize().background(palette.background)) {
@@ -52,6 +52,15 @@ fun scenes(out: File, images: SampleImages): Map<String, () -> Stage> = mapOf(
         s.drag(200f, 400f, 240f, 560f, 8, release = false); s.shot("lihat-4-tarik"); s.release(240f, 560f); s.frames(6); s.shot("lihat-5-tutup"); s.frames(40); s.shot("lihat-6-kembali")
         s.tap(80f, 390f); s.frames(40); s.drag(200f, 500f, 200f, 250f, 8); s.frames(40); s.shot("lihat-7-info")
         app.back(); s.frames(40); s.tap(200f, 400f); s.tap(200f, 400f); s.frames(40); s.shot("lihat-8-zoom")
+        s
+    },
+    "peta" to {
+        val (s, app) = whole(out, images)
+        app.pick(Tab.Places); repeat(30) { Thread.sleep(15); s.frames(1) }; s.shot("peta-1")
+        s.pinch(200f, 380f, 120f, 300f, 14) { if (it % 5 == 0) s.shot("peta-2-$it") }; repeat(50) { Thread.sleep(12); s.frames(1) }; s.shot("peta-3")
+        app.mapTarget = -6.9 to 107.6; repeat(120) { Thread.sleep(8); s.frames(1) }; s.shot("peta-4")
+        s.tap(196f, 436f); repeat(70) { Thread.sleep(8); s.frames(1) }; s.shot("peta-5")
+        app.changeTheme(ThemeChoice.Dark); repeat(40) { Thread.sleep(8); s.frames(1) }; s.shot("peta-6")
         s
     },
     "gelap" to {

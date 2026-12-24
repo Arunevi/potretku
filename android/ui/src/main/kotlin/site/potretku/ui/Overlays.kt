@@ -182,6 +182,7 @@ private fun SheetView(s: Overlays.Sheet, insets: PaddingValues, gone: () -> Unit
 private fun ToastView(t: Overlays.Toast, modifier: Modifier, gone: () -> Unit) {
     val reduce = LocalReduceMotion.current
     val y = remember(t) { Animatable(1f) }
+    val p = palette
     val scope = rememberCoroutineScope()
     LaunchedEffect(t) {
         y.animateTo(0f, motion(reduce, pegas(420f, 0.78f)))
@@ -196,22 +197,22 @@ private fun ToastView(t: Overlays.Toast, modifier: Modifier, gone: () -> Unit) {
             val s = 1f - 0.08f * y.value
             scaleX = s
             scaleY = s
-        }.padding(horizontal = 16.dp).widthIn(max = 480.dp).shadow(14.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Color(0xFF26272B))
+        }.padding(horizontal = 16.dp).widthIn(max = 480.dp).shadow(14.dp, RoundedCornerShape(25.dp)).clip(RoundedCornerShape(25.dp)).background(p.ink)
             .padding(start = 16.dp, end = if (t.action != null) 6.dp else 18.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 38.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (t.glyph != null) {
-            GlyphIcon(t.glyph, Color(0xFFD9DADD), 20.dp)
+            GlyphIcon(t.glyph, p.background, 20.dp)
             Spacer(Modifier.width(10.dp))
         }
-        Label(t.text, type(14.sp, 600, Color(0xFFF6F6F4)), Modifier.weight(1f, fill = false), maxLines = 3)
+        Label(t.text, type(14.sp, 600, p.background), Modifier.weight(1f, fill = false), maxLines = 3)
         if (t.action != null) {
             Box(
                 Modifier.padding(start = 6.dp).press(t.action) {
                     t.run()
                     scope.launch { gone() }
                 }.padding(horizontal = 12.dp, vertical = 10.dp),
-            ) { Label(t.action, type(14.sp, 800, Color(0xFF9DB8FF))) }
+            ) { Label(t.action, type(14.sp, 800, androidx.compose.ui.graphics.lerp(p.background, p.accent, 0.5f))) }
         }
     }
 }

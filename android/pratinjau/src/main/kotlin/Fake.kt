@@ -59,7 +59,9 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
     override suspend fun places() = PLACES.map { (k, n) -> PlaceInfo(k.toLong(), n, REGIONS[k]!!, "Indonesia", 4100 - k * 500, k * 31L, SPOTS[k]!!.first, SPOTS[k]!!.second) }
     override suspend fun search(query: String) = SearchOutcome(listOf(Chip(ChipKind.Type, "Video"), Chip(ChipKind.Place, "Bandung"), Chip(ChipKind.Date, "2026")), pick { all.isVideo(it) && all.places[it] == 1 })
     override suspend fun suggestions() = places().map { Suggestion(it.name, it.name, it.cover, it.count) } + (2026 downTo 2018).map { Suggestion("$it", "$it", it * 3L, 900) }
-    override suspend fun mapTree() = MapTree.Empty
+    override suspend fun mapTree() = tree
+    override suspend fun mapData() = java.io.File("../ui/src/main/assets/peta.bin").readBytes()
+    private val tree by lazy { sampleTree(all) }
 
     private fun bump() { revision.intValue++ }
     override suspend fun setFavorite(ids: List<Long>, on: Boolean) { if (on) favorites += ids else favorites -= ids.toSet(); bump() }
@@ -89,3 +91,45 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
 
 val REGIONS = mapOf(1 to "Jawa Barat", 2 to "Jawa Barat", 3 to "DKI Jakarta", 4 to "DI Yogyakarta", 5 to "Bali")
 val SPOTS = mapOf(1 to (-6.92 to 107.61), 2 to (-6.81 to 107.62), 3 to (-6.2 to 106.83), 4 to (-7.8 to 110.36), 5 to (-8.51 to 115.26))
+
+/** Pohon kumpulan sederhana, hanya untuk contoh. Yang sungguhan dihitung inti Rust. */
+fun sampleTree(t: Timeline): MapTree {
+    val r = java.util.Random(9)
+    class N(var x: Double, var y: Double, val cover: Long, var count: Int, var parent: Int = 0, var start: Int = 0, val kids: List<Int> = emptyList())
+    var cur = (0 until t.size step 3).filter { t.places[it] in SPOTS }.map { i ->
+        val (la, lo) = SPOTS[t.places[i]]!!
+        N(Mercator.x(lo + r.nextGaussian() * 0.05), Mercator.y(la + r.nextGaussian() * 0.04), t.ids[i], 1)
+    }
+    val levels = ArrayList<List<N>>()
+    for (z in 17 downTo 0) {
+        val rad = 76.0 / (512.0 * (1 shl z))
+        val next = ArrayList<N>()
+        val grid = HashMap<Pair<Int, Int>, MutableList<Int>>()
+        cur.forEachIndexed { i, n -> grid.getOrPut((n.x / rad).toInt() to (n.y / rad).toInt()) { ArrayList() } += i }
+        val taken = BooleanArray(cur.size)
+        for (i in cur.indices.sortedByDescending { cur[it].count }) {
+            if (taken[i]) continue
+            val c = cur[i]
+            val k = ((c.x / rad).toInt() to (c.y / rad).toInt())
+            val kids = ArrayList<Int>()
+            for (a in -1..1) for (b in -1..1) grid[k.first + a to k.second + b]?.forEach { j ->
+                if (!taken[j] && Math.hypot(cur[j].x - c.x, cur[j].y - c.y) <= rad) { taken[j] = true; kids += j }
+            }
+            val n = kids.sumOf { cur[it].count }
+            kids.forEach { cur[it].parent = next.size }
+            next += N(kids.sumOf { cur[it].x * cur[it].count } / n, kids.sumOf { cur[it].y * cur[it].count } / n, c.cover, n, kids = kids)
+        }
+        levels += cur
+        cur = next
+    }
+    levels += cur
+    levels.reverse()
+    var o = 0
+    levels[0].forEach { it.start = o; o += it.count }
+    for (z in 0 until levels.size - 1) for (a in levels[z]) { var s = a.start; for (k in a.kids) { levels[z + 1][k].start = s; s += levels[z + 1][k].count } }
+    val order = LongArray(o)
+    levels.last().forEach { order[it.start] = it.cover }
+    return MapTree(levels.dropLast(1).map { l ->
+        MapTree.Level(DoubleArray(l.size) { l[it].x }, DoubleArray(l.size) { l[it].y }, LongArray(l.size) { l[it].cover }, IntArray(l.size) { l[it].count }, IntArray(l.size) { l[it].parent }, IntArray(l.size) { l[it].start })
+    }, order)
+}

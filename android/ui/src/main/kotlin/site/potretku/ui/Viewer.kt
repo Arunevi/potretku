@@ -41,7 +41,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,8 +83,6 @@ class ViewerActions(
     val showOnMap: (PhotoInfo) -> Unit,
 )
 
-private val Ink = Color(0xFFF6F6F4)
-private val Ink2 = Color(0xFFB4B5BA)
 
 @Composable
 fun Viewer(
@@ -110,6 +107,8 @@ fun Viewer(
     }
     LaunchedEffect(control?.ended) { if (control?.ended == true && control?.motionPhoto == true) control = null }
 
+    val p = palette
+    val bare by animateFloatAsState(if (state.chrome || state.closing) 0f else 1f, tween(240))
     Box(Modifier.fillMaxSize().onSizeChanged {
         val first = state.size == Size.Zero
         state.size = Size(it.width.toFloat(), it.height.toFloat())
@@ -120,7 +119,7 @@ fun Viewer(
                 .semantics { contentDescription = info?.let { "${if (it.video) "Video" else "Foto"}, ${Fmt.fullDate(it.taken)}" } ?: "Foto" },
         ) {
             if (state.size == Size.Zero) return@Canvas
-            drawRect(Color.Black, alpha = state.backdrop)
+            drawRect(androidx.compose.ui.graphics.lerp(p.background, Color.Black, bare), alpha = state.backdrop)
             images.tick.value
             val shown = control?.shown == true
             for (k in intArrayOf(state.index - 1, state.index + 1, state.index)) {
@@ -133,7 +132,7 @@ fun Viewer(
                 val thumb = state.sharp[pid] ?: images.peek(pid, ThumbSize.Medium)
                 val corner = if (k == state.index) state.corner * density else 0f
                 if (thumb == null) {
-                    drawPlaceholder(state.timeline.colors[k], Color(0xFF26272B), r, corner, a)
+                    drawPlaceholder(state.timeline.colors[k], p.blank, r, corner, a)
                 } else if (!(shown && k == state.index && state.settled)) {
                     drawThumb(thumb, r, corner, a)
                 }
@@ -187,12 +186,15 @@ private fun Chrome(
     val i = state.index
     val t = state.timeline
     val id = state.id
+    val p = palette
+    val Ink = p.ink
+    val Ink2 = p.ink2
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = show * state.chromeAlpha }) {
         Row(
             Modifier.fillMaxWidth()
                 .graphicsLayer { translationY = -(1f - show) * 24.dp.toPx() }
-                .background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent)))
-                .padding(top = insets.calculateTopPadding() + 6.dp, bottom = 26.dp, start = 6.dp, end = 6.dp),
+                .background(p.glass)
+                .padding(top = insets.calculateTopPadding() + 4.dp, bottom = 6.dp, start = 6.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RoundButton(Glyph.Back, "Kembali", { state.close() }, color = Ink)
@@ -203,7 +205,7 @@ private fun Chrome(
             }
             if (t.isMotion(i) && control == null) {
                 Row(
-                    Modifier.press("Putar foto bergerak", onClick = playMotion).clip(CircleShape).background(Color(0x3DFFFFFF)).padding(horizontal = 12.dp, vertical = 7.dp),
+                    Modifier.press("Putar foto bergerak", onClick = playMotion).clip(CircleShape).background(p.field).padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GlyphIcon(Glyph.Play, Ink, 13.dp, 1f)
@@ -219,8 +221,8 @@ private fun Chrome(
                     translationY = (1f - show) * 30.dp.toPx() + state.info * size.height * 0.4f
                     alpha = (1f - state.info * 2.2f).coerceIn(0f, 1f)
                 }
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000))))
-                .padding(top = 30.dp, bottom = insets.calculateBottomPadding() + 6.dp),
+                .background(p.glass)
+                .padding(top = 8.dp, bottom = insets.calculateBottomPadding() + 6.dp),
         ) {
             if (control != null && !control.motionPhoto) VideoBar(control)
             if (t.size > 1) Filmstrip(state, images)
@@ -230,7 +232,7 @@ private fun Chrome(
                 RoundButton(
                     Glyph.Heart, if (t.isFavorite(i)) "Hapus dari favorit" else "Jadikan favorit", { actions.favorite(id) },
                     Modifier.graphicsLayer { val s = 1f + 0.22f * fav * (1f - fav) * 4f; scaleX = s; scaleY = s },
-                    if (t.isFavorite(i)) Color(0xFFFF5C72) else Ink, fill = fav.coerceIn(0f, 1f), side = 52.dp,
+                    if (t.isFavorite(i)) p.accent else Ink, fill = fav.coerceIn(0f, 1f), side = 52.dp,
                 )
                 RoundButton(Glyph.Add, "Tambah ke album", { actions.addToAlbum(id) }, color = Ink, side = 52.dp)
                 RoundButton(Glyph.Info, "Info foto", { state.showInfo(true) }, color = Ink, side = 52.dp)
@@ -242,6 +244,9 @@ private fun Chrome(
 
 @Composable
 private fun VideoBar(c: VideoControl) {
+    val Ink = palette.ink
+    val Ink2 = palette.ink2
+    val track = palette.ink.copy(alpha = 0.18f)
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundButton(if (c.playing) Glyph.Pause else Glyph.Play, if (c.playing) "Jeda" else "Putar", {
             if (c.ended) c.seek = 0L
@@ -262,7 +267,7 @@ private fun VideoBar(c: VideoControl) {
             val k = if (c.duration > 0) (c.position / c.duration.toFloat()).coerceIn(0f, 1f) else 0f
             val h = 4.dp.toPx()
             val y = size.height / 2 - h / 2
-            drawRoundRect(Color(0x4DFFFFFF), Offset(0f, y), Size(size.width, h), CornerRadius(h))
+            drawRoundRect(track, Offset(0f, y), Size(size.width, h), CornerRadius(h))
             drawRoundRect(Ink, Offset(0f, y), Size(size.width * k, h), CornerRadius(h))
             drawCircle(Ink, 6.5.dp.toPx(), Offset(size.width * k, size.height / 2))
         }
@@ -275,6 +280,7 @@ private fun VideoBar(c: VideoControl) {
 @Composable
 private fun Filmstrip(state: ViewerState, images: ImageSource) {
     var drag by remember { mutableStateOf<Float?>(null) }
+    val blank = palette.blank
     Canvas(
         Modifier.fillMaxWidth().height(50.dp)
             .pointerInput(state) {
@@ -316,10 +322,10 @@ private fun Filmstrip(state: ViewerState, images: ImageSource) {
             val x = size.width / 2 + d * (w + gap) + push - cw / 2
             val r = Rect(Offset(x, (size.height - h) / 2), Size(cw, h))
             val thumb = images.peek(t.ids[i], ThumbSize.Small)
-            if (thumb == null) drawPlaceholder(t.colors[i], Color(0xFF3A3B40), r, 4.dp.toPx()) else drawThumb(thumb, r, 4.dp.toPx())
+            if (thumb == null) drawPlaceholder(t.colors[i], blank, r, 4.dp.toPx()) else drawThumb(thumb, r, 4.dp.toPx())
         }
-        val idx = IntArray(hi - lo + 1) { k -> (state.index + if (k % 2 == 0) k / 2 else -(k + 1) / 2) }.filter { it in 0 until t.size }.toIntArray()
-        images.want(state, t, idx, ThumbSize.Small)
+        val idx = IntArray(hi - lo + 1) { k -> (state.index + if (k % 2 == 0) k / 2 else -(k + 1) / 2) }.filter { it in 0 until t.size }
+        images.want(state, LongArray(idx.size) { t.ids[idx[it]] }, ThumbSize.Small)
     }
 }
 
@@ -329,7 +335,7 @@ private fun InfoPanel(state: ViewerState, info: PhotoInfo?, insets: PaddingValue
     val p = palette
     Box(Modifier.fillMaxSize().graphicsLayer { translationY = size.height * (1f - ViewerState.INFO * state.info) }) {
         Column(
-            Modifier.fillMaxWidth().fillMaxSize().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(p.background)
+            Modifier.fillMaxWidth().fillMaxSize().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(p.raised)
                 .pointerInput(state) { infoDrag(state) }
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = insets.calculateBottomPadding() + 24.dp),

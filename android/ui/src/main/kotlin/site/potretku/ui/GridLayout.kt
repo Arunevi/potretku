@@ -113,7 +113,9 @@ class GridLayout(
     }
 
     companion object {
-        fun build(t: Timeline, widthPx: Float, density: Density5, style: GridStyle, dp: Float): GridLayout {
+        fun build(t: Timeline, outer: Float, density: Density5, style: GridStyle, dp: Float): GridLayout {
+            val side = (if (density == Density5.Large) 0f else if (density.dense) 6f else 8f) * dp
+            val widthPx = outer - side * 2
             val n = t.size
             val wide = widthPx / dp >= 640f
             val target = density.rowDp * (if (wide) 1.3f else 1f) * dp
@@ -141,15 +143,15 @@ class GridLayout(
                 sectionY[s] = top
                 top += header
                 if (square) {
-                    val side = (widthPx - gap * (columns - 1)) / columns
+                    val cell = (widthPx - gap * (columns - 1)) / columns
                     for (i in a until b) {
                         val k = i - a
-                        x[i] = k % columns * (side + gap)
-                        y[i] = top + (k / columns) * (side + gap).toDouble()
-                        w[i] = side
-                        h[i] = side
+                        x[i] = k % columns * (cell + gap)
+                        y[i] = top + (k / columns) * (cell + gap).toDouble()
+                        w[i] = cell
+                        h[i] = cell
                     }
-                    top += ceil((b - a) / columns.toFloat()) * (side + gap).toDouble() + (if (density.dense) 8 else 16) * dp
+                    top += ceil((b - a) / columns.toFloat()) * (cell + gap).toDouble() + (if (density.dense) 8 else 16) * dp
                 } else if (density == Density5.Large) {
                     val cw = if (wide) min(widthPx, 720 * dp) else widthPx
                     for (i in a until b) {
@@ -165,7 +167,8 @@ class GridLayout(
                     top = justify(t, a, b, top, widthPx, target, gap, x, y, w, h) + 14 * dp
                 }
             }
-            return GridLayout(density, widthPx, x, y, w, h, starts, sectionY, header, top, columns)
+            for (i in 0 until n) x[i] += side
+            return GridLayout(density, outer, x, y, w, h, starts, sectionY, header, top, columns)
         }
 
         /** Baris rata kiri kanan: lebar mengikuti bentuk foto, tinggi sebaris sama. */

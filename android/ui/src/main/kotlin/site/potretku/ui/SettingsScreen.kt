@@ -44,7 +44,10 @@ fun SettingsScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(p.background)) {
         PlainHeader("Pengaturan", insets, onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = insets.calculateBottomPadding() + 30.dp)) {
-            Group("Tema") { Segments(ThemeChoice.entries.map { it to it.label }, app.theme, app::changeTheme, Modifier.padding(horizontal = 20.dp)) }
+            Group("Tema") {
+                Segments(ThemeChoice.entries.map { it to it.label }, app.theme, app::changeTheme, Modifier.padding(horizontal = 20.dp))
+                AccentRow(app)
+            }
             Group("Grid foto") {
                 Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
                     Segments(Density5.entries.map { it to it.label }, app.density, app::changeDensity)
@@ -76,6 +79,24 @@ fun SettingsScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
             Group("Tentang") {
                 ListRow("Potretku ${b.version}", sub = "Semua foto, lokasi, dan indeks tetap di HP ini. Aplikasi ini tidak memakai internet.", glyph = Glyph.Lock)
                 ListRow("Sumber data", sub = "Nama tempat dari GeoNames (CC BY 4.0). Peta dari Natural Earth. Huruf Plus Jakarta Sans (OFL).", glyph = Glyph.Info)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccentRow(app: AppState) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp), Arrangement.SpaceBetween) {
+        for (a in Accent.entries) {
+            val on = app.accent == a
+            val c = if (palette.dark) a.dark else a.light
+            val ring by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, motion(LocalReduceMotion.current, pegas(420f, 0.7f)))
+            Column(Modifier.width(62.dp).press("Warna ${a.label}") { app.changeAccent(a) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.foundation.Canvas(Modifier.size(44.dp)) {
+                    drawCircle(c, size.width * (0.42f - 0.08f * ring))
+                    drawCircle(c, size.width * 0.47f, alpha = ring.coerceIn(0f, 1f), style = androidx.compose.ui.graphics.drawscope.Stroke(2.4.dp.toPx()))
+                }
+                Label(a.label, type(12.sp, if (on) 700 else 500, if (on) palette.ink else palette.ink2), Modifier.padding(top = 4.dp))
             }
         }
     }

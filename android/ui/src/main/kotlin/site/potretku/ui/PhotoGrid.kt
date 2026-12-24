@@ -270,12 +270,12 @@ private class GridPainter(val state: GridState, val images: ImageSource) {
         wantedKey = key
         val ahead = if (l.density.dense) 0 else (b - a) * 2
         val up = state.velocity < 0f
-        val out = IntArray((b - a) + ahead + (b - a) / 2)
+        val out = LongArray((b - a) + ahead + (b - a) / 2)
         var n = 0
-        for (i in a until b) out[n++] = i
-        for (k in 0 until ahead) (if (up) a - 1 - k else b + k).let { if (it in 0 until t.size) out[n++] = it }
-        for (k in 0 until (b - a) / 2) (if (up) b + k else a - 1 - k).let { if (it in 0 until t.size) out[n++] = it }
-        images.want(this@GridPainter, t, out.copyOf(n), size)
+        for (i in a until b) out[n++] = t.ids[i]
+        for (k in 0 until ahead) (if (up) a - 1 - k else b + k).let { if (it in 0 until t.size) out[n++] = t.ids[it] }
+        for (k in 0 until (b - a) / 2) (if (up) b + k else a - 1 - k).let { if (it in 0 until t.size) out[n++] = t.ids[it] }
+        images.want(this@GridPainter, out.copyOf(n), size)
     }
 
     private fun DrawScope.cell(t: Timeline, i: Int, id: Long, r: Rect, radius: Float, bare: Boolean, size: ThumbSize, now: Long, alpha: Float) {
@@ -362,7 +362,7 @@ private class GridPainter(val state: GridState, val images: ImageSource) {
             }
             val room = size.width - 60 * density
             val a = tx.get(title, style, room)
-            val left = 14 * density
+            val left = 12 * density
             if (l.density == Density5.Year) {
                 val base = y + l.headerHeight - 9 * density
                 drawText(a, topLeft = Offset(left, base - a.size.height), alpha = alpha)

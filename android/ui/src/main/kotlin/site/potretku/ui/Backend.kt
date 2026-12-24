@@ -42,6 +42,9 @@ interface Backend {
     suspend fun suggestions(): List<Suggestion>
     suspend fun mapTree(): MapTree
 
+    /** Isi peta.bin. */
+    suspend fun mapData(): ByteArray
+
     suspend fun setFavorite(ids: List<Long>, on: Boolean)
     suspend fun createAlbum(name: String): Long
     suspend fun renameAlbum(id: Long, name: String)

@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun PotretkuApp(app: AppState, font: FontFamily, systemReduceMotion: Boolean, insets: PaddingValues) {
-    PotretkuTheme(app.theme, font, systemReduceMotion || app.calm) {
+    PotretkuTheme(app.theme, app.accent, font, systemReduceMotion || app.calm) {
         val b = app.backend
         LaunchedEffect(b.revision.value) { app.placeNames = b.places().associate { it.id.toInt() to it.name } }
         Box(Modifier.fillMaxSize().background(palette.background)) {
@@ -176,7 +176,7 @@ private fun BarBox(modifier: Modifier, insets: PaddingValues, hide: Float, wide:
             .graphicsLayer { translationY = hide * (size.height + insets.calculateBottomPadding().toPx() + 26.dp.toPx()) }
             .widthIn(max = lerp(292.dp, 390.dp, wide.coerceIn(0f, 1.1f))).fillMaxWidth().height(BarHeight)
             .shadow(18.dp, shape, ambientColor = Color(0x33000000), spotColor = Color(0x40000000))
-            .clip(shape).background(p.raised),
+            .clip(shape).background(androidx.compose.ui.graphics.lerp(p.raised, if (p.dark) p.raised else p.ink, wide.coerceIn(0f, 1f))),
         Alignment.Center, content = content,
     )
 }
@@ -210,7 +210,7 @@ private fun SelectionActions(app: AppState, modifier: Modifier) {
     Row(modifier.fillMaxSize().padding(horizontal = 6.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
         if (route?.source == Source.Trash) {
             Action(Glyph.Restore, "Pulihkan") { app.restore(ids) }
-            Action(Glyph.Trash, "Hapus", palette.danger) { app.deleteForever(ids) }
+            Action(Glyph.Trash, "Hapus") { app.deleteForever(ids) }
         } else {
             Action(Glyph.Share, "Bagikan") { app.backend.share(ids) }
             Action(Glyph.Add, "Album") { addToAlbumSheet(app, ids) }
@@ -219,13 +219,13 @@ private fun SelectionActions(app: AppState, modifier: Modifier) {
                 app.toggleFavorite(ids, t != null && ids.all { t.isFavorite(t.indexOf(it)) })
             }
             if (route?.album != null) Action(Glyph.Remove, "Keluarkan") { app.removeFrom(route.album, ids) }
-            Action(Glyph.Trash, "Buang", palette.danger) { app.trash(ids) }
+            Action(Glyph.Trash, "Buang") { app.trash(ids) }
         }
     }
 }
 
 @Composable
-private fun Action(glyph: Glyph, label: String, color: Color = palette.ink, onClick: () -> Unit) {
+private fun Action(glyph: Glyph, label: String, color: Color = if (palette.dark) palette.ink else palette.background, onClick: () -> Unit) {
     Column(Modifier.press(label, onClick = onClick).padding(horizontal = 9.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         GlyphIcon(glyph, color, 23.dp)
         Label(label, type(11.5.sp, 600, color))
