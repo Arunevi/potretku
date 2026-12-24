@@ -99,7 +99,9 @@ klik Album
 shot 11-album 2
 klik Foto
 sleep 1
-klik "Atur tampilan"
+klik Menu
+shot 12a-menu 1
+klik "Kerapatan grid"
 shot 12-kerapatan 1.5
 adb shell input keyevent BACK
 sleep 1
@@ -129,13 +131,111 @@ klik Pulihkan
 sleep 2
 klik Allow
 shot 19-dipulihkan 2
+kembali() { adb shell input keyevent BACK; sleep "${1:-1}"; }
+kembali
+klik Foto
+sleep 1
+# Edit satu foto lalu simpan sebagai foto baru.
+adb shell am force-stop $app
+adb shell am start -W -n $app/.MainActivity >/dev/null
+sleep 4
+klik Menu
+sleep 1
+klik "Lompat ke tanggal"
+shot 30-lompat 1.5
+kembali
+adb shell input swipe $X $((H * 7 / 10)) $X $((H * 3 / 10)) 400
+sleep 1.5
+tap $((W / 5)) $((H / 2))
+sleep 1.5
+klik Edit
+sleep 2.5
+klik Filter
+sleep 1.5
+klik Senja
+shot 31-filter 1.5
+klik Potong
+sleep 1
+klik 1:1
+sleep 0.5
+klik Putar
+shot 32-potong 1.5
+klik Simpan
+shot 33-tersimpan 4
+klik Info
+sleep 1
+klik "Belum ada lokasi"
+sleep 1
+adb shell input keyevent BACK
+shot 34-info 1
+kembali
+klik Lainnya
+shot 35-menu-foto 1
+klik Arsipkan
+sleep 1
+klik Bagikan
+shot 36-bagikan 1.5
+klik Sedang
+sleep 0.5
+adb shell uiautomator dump /sdcard/layar.xml >/dev/null 2>&1
+klik "Bagikan"
+shot 37-menu-android 3
+kembali
+kembali
 adb shell am force-stop $app
 adb shell am start -W -n $app/.MainActivity >/dev/null
 sleep 3
-tap $((W / 10)) $((H * 32 / 100))
+klik Album
+sleep 1.5
+klik "Buat album"
+sleep 1
+klik "Album pintar"
+sleep 1.5
+klik Video
+shot 38-album-pintar 1.5
+klik "Buat,"
+shot 39-isi-album-pintar 2
+kembali 1.5
+klik Arsip
+shot 40-arsip 2
+kembali 1.5
+klik Terkunci
+sleep 1.5
+klik "Tahan untuk membuka"
+shot 41-terkunci 2
+kembali 1.5
+klik Tempat
+sleep 3
+klik "Tampilkan jejak"
+shot 42-jejak 2
+klik "Putar perjalanan"
+shot 43-perjalanan 4
+adb shell am force-stop $app
+adb shell am start -W -n $app/.MainActivity >/dev/null
+sleep 4
+# Kartu kilas balik pertama, kalau ada.
+tap $((W / 6)) $((H * 20 / 100))
+shot 44-cerita 3
+kembali 1.5
+klik Album
+sleep 1
+klik Pengaturan
+sleep 1
+klik "Foto mirip"
+shot 45-mirip 2.5
+adb shell am force-stop $app
+adb shell am start -W -n $app/.MainActivity >/dev/null
+sleep 3
+klik Menu
+sleep 1
+klik Pengaturan
+sleep 1
+klik "Kilas balik di atas Foto"
+kembali 1.5
+tap $((W / 10)) $((H * 24 / 100))
 shot 20-video 2.5
 adb shell input swipe $((W * 8 / 10)) $((H / 2)) $((W * 2 / 10)) $((H / 2)) 120
-sleep 1.5
+shot 20b-digeser 1.5
 adb shell "input tap $((W * 7 / 10)) $((H * 4 / 10)) & sleep 0.12; input tap $((W * 7 / 10)) $((H * 4 / 10))"
 shot 21-besar 3
 adb shell input keyevent BACK
