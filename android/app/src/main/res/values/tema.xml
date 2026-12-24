@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="latar">#FFFFFF</color>
+    <color name="lambang">#D4145A</color>
+    <style name="Potretku" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/latar</item>
+        <item name="android:windowSplashScreenBackground">@color/latar</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/lambang</item>
+    </style>
+</resources>

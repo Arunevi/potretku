@@ -119,6 +119,14 @@ pub struct Photo {
     pub albums: Vec<String>,
 }
 
+/// Cukup untuk membuka file aslinya.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FileRef {
+    pub media_id: i64,
+    pub video: bool,
+    pub modified: i64,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Folder {
     pub bucket_id: i64,
@@ -199,6 +207,8 @@ pub struct Library {
     writer: Mutex<Connection>,
     /// Koneksi baca terpisah, supaya layar tidak menunggu pemindaian.
     reader: Mutex<Connection>,
+    /// Khusus pemuat gambar, supaya tidak menunggu kueri layar.
+    files: Mutex<Connection>,
 }
 
 fn lock(m: &Mutex<Connection>) -> MutexGuard<'_, Connection> {
@@ -231,7 +241,7 @@ impl Library {
             tx.pragma_update(None, "user_version", 1)?;
             tx.commit()?;
         }
-        Ok(Arc::new(Self { reader: Mutex::new(connect(&path)?), writer: Mutex::new(c) }))
+        Ok(Arc::new(Self { reader: Mutex::new(connect(&path)?), files: Mutex::new(connect(&path)?), writer: Mutex::new(c) }))
     }
 
     /// Menambah atau memperbarui foto dari MediaStore. Mengembalikan jumlah yang benar-benar berubah.
@@ -439,15 +449,14 @@ impl Library {
         Ok(Some(p))
     }
 
-    /// Nomor MediaStore untuk membuka, membagikan, atau membuang file.
-    pub fn media_ids(&self, ids: Vec<i64>) -> Result<Vec<i64>> {
-        let c = lock(&self.reader);
-        let mut s = c.prepare_cached("SELECT media_id FROM photo WHERE id = ? AND media_id IS NOT NULL")?;
-        let mut out = Vec::with_capacity(ids.len());
-        for id in ids {
-            out.extend(s.query_row([id], |r| r.get::<_, i64>(0)).optional()?);
-        }
-        Ok(out)
+    /// Dipanggil sangat sering oleh pemuat gambar, jadi sengaja sekecil mungkin.
+    pub fn file_ref(&self, id: i64) -> Result<Option<FileRef>> {
+        let c = lock(&self.files);
+        let r = c
+            .prepare_cached("SELECT media_id, video, modified FROM photo WHERE id = ? AND media_id IS NOT NULL")?
+            .query_row([id], |r| Ok(FileRef { media_id: r.get(0)?, video: r.get(1)?, modified: r.get(2)? }))
+            .optional()?;
+        Ok(r)
     }
 
     pub fn set_favorite(&self, ids: Vec<i64>, on: bool) -> Result<()> {

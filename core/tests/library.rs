@@ -79,7 +79,7 @@ fn favorit_dan_album_tetap_ada_saat_nomor_berganti() {
     again.media_id = 900;
     l.upsert(vec![again]).unwrap();
     assert_eq!(ids(&l.timeline(Source::Favorites).unwrap()), vec![1]);
-    assert_eq!(l.media_ids(vec![1]).unwrap(), vec![900]);
+    assert_eq!(l.file_ref(1).unwrap().unwrap().media_id, 900);
     let al = &l.albums().unwrap()[0];
     assert_eq!((al.name.as_str(), al.count, al.cover), ("Keluarga", 1, Some(1)));
     l.delete_album(a).unwrap();
