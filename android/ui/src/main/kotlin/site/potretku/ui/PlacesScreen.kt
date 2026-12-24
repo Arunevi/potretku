@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -272,7 +273,8 @@ private class MapDrawer(val map: MapState, val data: MapData, val images: ImageS
             val free = clear(if (l.country) o.x else at.x - 3 * density, o.y, o.x + m.size.width, o.y + m.size.height)
             if (free == 0f) continue
             drawText(m, p.land, o, a * free * 0.9f, drawStyle = halo)
-            drawText(m, topLeft = o, alpha = a * free)
+            // Di Android, garis tepi tadi masih menempel pada teksnya kalau tidak dikembalikan.
+            drawText(m, if (l.country) p.ink2 else p.ink, o, a * free, drawStyle = Fill)
             if (!l.country) drawCircle(p.ink2, 2.2f * density, at, a * free)
         }
     }

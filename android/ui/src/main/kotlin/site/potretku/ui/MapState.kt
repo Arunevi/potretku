@@ -87,7 +87,7 @@ class MapState(private val scope: CoroutineScope) {
             }
             return a[o.last()]
         }
-        fit(mid(l.x, 0.04), mid(l.y, 0.04), mid(l.x, 0.96), mid(l.y, 0.96), false)
+        fit(mid(l.x, 0.04), mid(l.y, 0.04), mid(l.x, 0.96), mid(l.y, 0.96), false, 250 * dp)
     }
 
     fun toScreen(px: Double, py: Double) = Offset((size.width / 2 + (px - x) * world).toFloat(), (size.height / 2 + (py - y) * world).toFloat())

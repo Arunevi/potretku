@@ -40,6 +40,20 @@ def gambar(seed: int) -> Image.Image:
     return im.filter(ImageFilter.GaussianBlur(0.6))
 
 
+def besar(folder: Path):
+    """Satu foto 12 MP yang disimpan miring, untuk memeriksa perbesaran tajam."""
+    im = Image.new("RGB", (3000, 4000), (24, 60, 74))
+    d = ImageDraw.Draw(im)
+    for y in range(0, 4000, 200):
+        for x in range(0, 3000, 200):
+            d.rectangle((x + 6, y + 6, x + 194, y + 194), fill=(40 + x // 16, 90 + y // 32, 120))
+            d.text((x + 40, y + 60), f"{x // 200}.{y // 200}", fill="white", font_size=60)
+    ex = Image.Exif()
+    ex[0x0112] = 6
+    ex.get_ifd(0x8769)[0x9003] = "2026:12:23 09:00:00"
+    im.transpose(Image.ROTATE_90).save(folder / "Camera" / "IMG_20261223_090000.jpg", quality=90, exif=ex)
+
+
 def gps(v: float):
     v = abs(v)
     return (int(v), int(v * 60) % 60, round(v * 3600 % 60, 2))
@@ -67,5 +81,6 @@ if __name__ == "__main__":
     folder, jumlah = Path(sys.argv[1]), int(sys.argv[2])
     for sub in ("Camera", "Screenshots", "WhatsApp Images"):
         (folder / sub).mkdir(parents=True, exist_ok=True)
+    besar(folder)
     with ProcessPoolExecutor() as p:
         list(p.map(satu, ((folder, n, jumlah) for n in range(jumlah)), chunksize=50))

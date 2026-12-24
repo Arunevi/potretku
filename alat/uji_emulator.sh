@@ -50,6 +50,7 @@ python3 alat/buat_foto_uji.py /tmp/foto "$jumlah"
 tar -C /tmp/foto -cf /tmp/foto.tar .
 adb push /tmp/foto.tar /data/local/tmp/ >/dev/null
 adb shell "mkdir -p /sdcard/DCIM && tar -C /sdcard/DCIM -xf /data/local/tmp/foto.tar && rm /data/local/tmp/foto.tar"
+(for i in 1 2 3 4 5 6; do adb shell input swipe 500 1500 500 600 300; adb shell input swipe 500 600 500 1500 300; done) &
 adb shell screenrecord --time-limit 5 --size 720x1280 /sdcard/DCIM/Camera/VID_20261219_101010.mp4
 adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
 adb shell cmd uimode night no
@@ -117,8 +118,32 @@ shot 17-sampah 2
 adb shell input keyevent BACK
 sleep 1
 klik Foto
+# Pulihkan dari sampah.
+klik Album
+sleep 1
+klik Sampah
+sleep 1.5
+adb shell input swipe $((W / 4)) $((H / 4)) $((W / 4)) $((H / 4)) 700
+sleep 1
+klik Pulihkan
+sleep 2
+klik Allow
+shot 19-dipulihkan 2
+adb shell am force-stop $app
+adb shell am start -W -n $app/.MainActivity >/dev/null
+sleep 3
+tap $((W / 10)) $((H * 32 / 100))
+shot 20-video 2.5
+adb shell input swipe $((W * 8 / 10)) $((H / 2)) $((W * 2 / 10)) $((H / 2)) 120
+sleep 1.5
+adb shell "input tap $((W * 7 / 10)) $((H * 4 / 10)) & sleep 0.12; input tap $((W * 7 / 10)) $((H * 4 / 10))"
+shot 21-besar 3
+adb shell input keyevent BACK
+sleep 1
+adb shell input keyevent BACK
+sleep 1
 adb shell cmd uimode night yes
-shot 18-gelap 2
+shot 22-gelap 2
 adb shell cmd uimode night no
 adb shell dumpsys meminfo $app | grep -E 'TOTAL PSS|Graphics|Native Heap|Java Heap' | head -4
 adb logcat -d > "$out/logcat.txt"
