@@ -31,6 +31,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import site.potretku.core.PhotoIndex
+import site.potretku.core.Source as CoreSource
 import site.potretku.core.Meta
 import site.potretku.core.MetaRow
 import site.potretku.core.PendingMeta
@@ -53,8 +54,6 @@ import site.potretku.ui.Source
 import site.potretku.ui.Suggestion
 import site.potretku.ui.Timeline
 import site.potretku.ui.VideoControl
-
-private typealias CoreSource = site.potretku.core.Source
 
 /** Menghubungkan tampilan dengan inti Rust, MediaStore, dan konfirmasi dari Android. */
 class AndroidBackend(private val context: Context) : Backend {
