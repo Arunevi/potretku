@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,8 +34,8 @@ import kotlin.math.sqrt
 class TimeRange {
     var bins by mutableStateOf(IntArray(BINS))
         private set
-    private var first = 0
-    private var last = 0
+    private var first by mutableIntStateOf(0)
+    private var last by mutableIntStateOf(0)
     var start by mutableFloatStateOf(0f)
     var end by mutableFloatStateOf(1f)
 

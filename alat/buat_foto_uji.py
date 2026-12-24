@@ -54,6 +54,15 @@ def besar(folder: Path):
     im.transpose(Image.ROTATE_90).save(folder / "Camera" / "IMG_20261223_090000.jpg", quality=90, exif=ex)
 
 
+def beruntun(folder: Path):
+    """Tiga jepretan yang hampir sama, untuk memeriksa Foto mirip."""
+    asal = gambar(77).resize((900, 680))
+    for i in range(3):
+        ex = Image.Exif()
+        ex.get_ifd(0x8769)[0x9003] = f"2026:12:22 10:00:{i * 2:02}"
+        asal.crop((i * 6, i * 4, i * 6 + 860, i * 4 + 650)).save(folder / "Camera" / f"IMG_20261222_10000{i * 2}.jpg", quality=85, exif=ex)
+
+
 def gps(v: float):
     v = abs(v)
     return (int(v), int(v * 60) % 60, round(v * 3600 % 60, 2))
@@ -82,5 +91,6 @@ if __name__ == "__main__":
     for sub in ("Camera", "Screenshots", "WhatsApp Images"):
         (folder / sub).mkdir(parents=True, exist_ok=True)
     besar(folder)
+    beruntun(folder)
     with ProcessPoolExecutor() as p:
         list(p.map(satu, ((folder, n, jumlah) for n in range(jumlah)), chunksize=50))

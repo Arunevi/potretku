@@ -70,8 +70,8 @@ class MainActivity : ComponentActivity() {
                 ThemeChoice.Dark -> true
                 ThemeChoice.Light -> false
             }
-            LaunchedEffect(dark, app.viewer?.chrome) {
-                val black = dark || app.viewer?.chrome == false
+            LaunchedEffect(dark, app.viewer?.chrome, app.story == null) {
+                val black = dark || app.viewer?.chrome == false || app.story != null
                 val style = if (black) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(style, style)
                 window.isNavigationBarContrastEnforced = false

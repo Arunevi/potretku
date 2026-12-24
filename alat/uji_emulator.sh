@@ -163,16 +163,21 @@ shot 32-potong 1.5
 klik Simpan
 shot 33-tersimpan 4
 klik Info
+sleep 1.5
+klik "Tulis keterangan"
 sleep 1
-klik "Belum ada lokasi"
-sleep 1
-adb shell input keyevent BACK
-shot 34-info 1
-kembali
+adb shell input text "Bukit%sbiru"
+shot 34-keterangan 1.5
+kembali 1.5
+kembali 1.5
 klik Lainnya
 shot 35-menu-foto 1
 klik Arsipkan
+sleep 1.5
+klik Lainnya
 sleep 1
+klik Kunci
+sleep 1.5
 klik Bagikan
 shot 36-bagikan 1.5
 klik Sedang
@@ -191,7 +196,7 @@ klik "Buat album"
 sleep 1
 klik "Album pintar"
 sleep 1.5
-klik Video
+klik Jakarta
 shot 38-album-pintar 1.5
 klik "Buat,"
 shot 39-isi-album-pintar 2
@@ -201,9 +206,23 @@ shot 40-arsip 2
 kembali 1.5
 klik Terkunci
 sleep 1.5
-klik "Tahan untuk membuka"
-shot 41-terkunci 2
+adb shell locksettings set-pin 1234
+adb shell input swipe $X $((H * 42 / 100)) $X $((H * 42 / 100)) 1500
+sleep 2
+adb shell uiautomator dump /sdcard/layar.xml >/dev/null 2>&1
+adb shell cat /sdcard/layar.xml | grep -oE 'text="[^"]+"' | head -8
+adb shell input text 1234
+adb shell input keyevent ENTER
+sleep 3
+# Layar ini memakai FLAG_SECURE, jadi yang diperiksa teksnya, bukan gambarnya.
+adb shell uiautomator dump /sdcard/layar.xml >/dev/null 2>&1
+adb shell cat /sdcard/layar.xml | grep -oE '(text|content-desc)="[^"]+"' | sort -u | head -12
+shot 41-terkunci 1
+adb shell locksettings clear --old 1234
 kembali 1.5
+kembali 1.5
+klik Album
+sleep 1
 klik Tempat
 sleep 3
 klik "Tampilkan jejak"

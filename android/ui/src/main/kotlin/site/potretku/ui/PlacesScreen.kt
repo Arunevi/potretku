@@ -112,7 +112,7 @@ fun PlacesScreen(app: AppState, insets: PaddingValues, active: Boolean) {
         places = b.places()
         trips = b.trips()
         val all = b.timeline(Source.All)
-        val days = withContext(Dispatchers.Default) { all.ids.indices.filter { all.places[it] >= 0 }.map { all.days[it] }.toIntArray() }
+        val days = withContext(Dispatchers.Default) { all.ids.indices.filter { all.places[it] != 0 }.map { all.days[it] }.toIntArray() }
         range.submit(days)
     }
     LaunchedEffect(b.revision.value, active) {
