@@ -114,56 +114,59 @@ fun Viewer(
         state.size = Size(it.width.toFloat(), it.height.toFloat())
         if (first) state.enter()
     }) {
-        Canvas(
-            Modifier.fillMaxSize().pointerInput(state) { viewerGestures(state) }
-                .semantics { contentDescription = info?.let { "${if (it.video) "Video" else "Foto"}, ${Fmt.fullDate(it.taken)}" } ?: "Foto" },
-        ) {
-            if (state.size == Size.Zero) return@Canvas
-            drawRect(androidx.compose.ui.graphics.lerp(p.background, Color.Black, bare), alpha = state.backdrop)
-            images.tick.value
-            val shown = control?.shown == true
-            for (k in intArrayOf(state.index - 1, state.index + 1, state.index)) {
-                if (k !in 0 until state.timeline.size) continue
-                if (k != state.index && (state.page == 0f || state.open < 1f)) continue
-                val r = state.rectOf(k)
-                if (r.right < 0 || r.left > size.width) continue
-                val pid = state.timeline.ids[k]
-                val a = state.alphaOf(k)
-                val thumb = state.sharp[pid] ?: images.peek(pid, ThumbSize.Medium)
-                val corner = if (k == state.index) state.corner * density else 0f
-                if (thumb == null) {
-                    drawPlaceholder(state.timeline.colors[k], p.blank, r, corner, a)
-                } else if (!(shown && k == state.index && state.settled)) {
-                    drawThumb(thumb, r, corner, a)
-                }
-                val d = state.detail
-                if (k == state.index && d != null && d.id == pid && state.zoom > 1.2f) {
-                    drawThumb(
-                        d.thumb,
-                        Rect(r.left + d.part.left * r.width, r.top + d.part.top * r.height, r.left + d.part.right * r.width, r.top + d.part.bottom * r.height), 0f,
-                    )
+        // Sentuhan ditangkap di induknya, karena video menutupi gambar di bawahnya.
+        Box(Modifier.fillMaxSize().pointerInput(state) { viewerGestures(state) }) {
+            Canvas(
+                Modifier.fillMaxSize()
+                    .semantics { contentDescription = info?.let { "${if (it.video) "Video" else "Foto"}, ${Fmt.fullDate(it.taken)}" } ?: "Foto" },
+            ) {
+                if (state.size == Size.Zero) return@Canvas
+                drawRect(androidx.compose.ui.graphics.lerp(p.background, Color.Black, bare), alpha = state.backdrop)
+                images.tick.value
+                val shown = control?.shown == true
+                for (k in intArrayOf(state.index - 1, state.index + 1, state.index)) {
+                    if (k !in 0 until state.timeline.size) continue
+                    if (k != state.index && (state.page == 0f || state.open < 1f)) continue
+                    val r = state.rectOf(k)
+                    if (r.right < 0 || r.left > size.width) continue
+                    val pid = state.timeline.ids[k]
+                    val a = state.alphaOf(k)
+                    val thumb = state.sharp[pid] ?: images.peek(pid, ThumbSize.Medium)
+                    val corner = if (k == state.index) state.corner * density else 0f
+                    if (thumb == null) {
+                        drawPlaceholder(state.timeline.colors[k], p.blank, r, corner, a)
+                    } else if (!(shown && k == state.index && state.settled)) {
+                        drawThumb(thumb, r, corner, a)
+                    }
+                    val d = state.detail
+                    if (k == state.index && d != null && d.id == pid && state.zoom > 1.2f) {
+                        drawThumb(
+                            d.thumb,
+                            Rect(r.left + d.part.left * r.width, r.top + d.part.top * r.height, r.left + d.part.right * r.width, r.top + d.part.bottom * r.height), 0f,
+                        )
+                    }
                 }
             }
-        }
 
-        control?.let { c ->
-            if (c.mediaId == t.mediaIds[i] && !state.closing) {
-                Box(
-                    Modifier.fillMaxSize().graphicsLayer {
-                        val f = state.fit(state.index)
-                        val r = state.rectOf(state.index)
-                        transformOrigin = TransformOrigin(0.5f, f.center.y / size.height.coerceAtLeast(1f))
-                        val s = r.width / f.width
-                        scaleX = s
-                        scaleY = s
-                        translationX = r.center.x - f.center.x
-                        translationY = r.center.y - f.center.y
-                    },
-                ) {
-                    val f = state.fit(i)
-                    val d = androidx.compose.ui.platform.LocalDensity.current
-                    with(d) {
-                        video(c, Modifier.padding(start = f.left.coerceAtLeast(0f).toDp(), top = f.top.coerceAtLeast(0f).toDp()).size(f.width.toDp(), f.height.toDp()))
+            control?.let { c ->
+                if (c.mediaId == t.mediaIds[i] && !state.closing) {
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val f = state.fit(state.index)
+                            val r = state.rectOf(state.index)
+                            transformOrigin = TransformOrigin(0.5f, f.center.y / size.height.coerceAtLeast(1f))
+                            val s = r.width / f.width
+                            scaleX = s
+                            scaleY = s
+                            translationX = r.center.x - f.center.x
+                            translationY = r.center.y - f.center.y
+                        },
+                    ) {
+                        val f = state.fit(i)
+                        val d = androidx.compose.ui.platform.LocalDensity.current
+                        with(d) {
+                            video(c, Modifier.padding(start = f.left.coerceAtLeast(0f).toDp(), top = f.top.coerceAtLeast(0f).toDp()).size(f.width.toDp(), f.height.toDp()))
+                        }
                     }
                 }
             }
