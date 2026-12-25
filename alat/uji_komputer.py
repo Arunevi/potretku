@@ -120,7 +120,9 @@ def jalankan(apl, uji, lingkungan, gambar, awal, batas, dibuka_pemasang=None, as
     # Dibuka lebih dulu, supaya Potretku tetap jendela yang terdepan saat fotonya diseret.
     tujuan = pathlib.Path(tempfile.mkdtemp()).resolve()
     if uji.get("seret"):
-        jendela_folder(tujuan, 800, 60, 220, 600)
+        # Jendela Finder paling sempit 460 titik, dan bagian kirinya daftar tempat, bukan isi foldernya. Bagian itu
+        # disembunyikan di belakang jendela Potretku, karena layar sebagian Mac uji hanya 1024 titik.
+        jendela_folder(tujuan, 560 if MAC else 800, 60, 460 if MAC else 220, 600)
         time.sleep(1.5)
     with open(gambar / f"{awal}.log", "ab") as log:
         p = subprocess.Popen([apl], env=env, stdout=log, stderr=log)
@@ -153,8 +155,7 @@ def jalankan(apl, uji, lingkungan, gambar, awal, batas, dibuka_pemasang=None, as
             return h
         if l := h.get("letak"):
             s = l["skala"] if MAC else 1
-            # Jendela Finder tidak bisa sesempit itu, dan bagian kirinya daftar tempat, bukan isi foldernya.
-            seret((l["x"] / s, l["y"] / s), (1110, 420) if MAC else (910, 420))
+            seret((l["x"] / s, l["y"] / s), (910, 420))
             for _ in range(20):
                 time.sleep(0.5)
                 sampai = [f for f in tujuan.iterdir() if not f.name.startswith(".")]
