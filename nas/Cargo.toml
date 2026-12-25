@@ -1,6 +1,6 @@
 [package]
 name = "potretku-nas"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 description = "Layanan Potretku di NAS: menerima, mengecek, dan menyimpan foto"
 
