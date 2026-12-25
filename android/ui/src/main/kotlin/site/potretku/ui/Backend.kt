@@ -29,6 +29,7 @@ interface Backend {
     /** Pembacaan lokasi foto yang sedang jalan, atau null. */
     val scan: State<Scan?>
     val version: String
+    val updater: Updater
 
     fun today(): Int
 

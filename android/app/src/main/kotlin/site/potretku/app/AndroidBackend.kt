@@ -108,6 +108,7 @@ class AndroidBackend(private val context: Context) : Backend {
     fun attach(a: MainActivity) {
         activity = a
         requests.trySend(Unit)
+        updater.checkQuietly()
     }
 
     fun detach(a: MainActivity) {
@@ -331,6 +332,8 @@ class AndroidBackend(private val context: Context) : Backend {
     }
 
     private val copies = Copies(context, images)
+
+    override val updater = AndroidUpdater(context, scope, ::setting, ::putSetting) { i -> runCatching { activity!!.startActivity(i) }.isSuccess }
 
     override suspend fun pixels(id: Long, maxPx: Int): Pixels? = io {
         library.fileRef(id)?.takeIf { !it.video }?.let { f ->
