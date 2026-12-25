@@ -13,15 +13,18 @@ gagal=0
 
 shot() { sleep "${2:-1}"; adb exec-out screencap -p > "$out/$1.png"; echo "gambar $1"; }
 layar() { adb shell uiautomator dump /sdcard/layar.xml >/dev/null 2>&1; adb shell cat /sdcard/layar.xml; }
+# letak <pola> [akhir]: tengah tulisan pertama, atau yang terakhir, yaitu yang paling depan.
 letak() {
   layar | python3 -c '
 import re, sys
-for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
+L = re.findall(r"<node [^>]*>", sys.stdin.read())
+for n in reversed(L) if len(sys.argv) > 2 else L:
     if re.search(r"(text|content-desc)=\"(" + sys.argv[1] + ")", n):
         a, b, c, d = map(int, re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n).groups())
         print((a + c) // 2, (b + d) // 2)
-        break' "$1"
+        break' "$@"
 }
+klik_akhir() { local at; at=$(letak "$1" akhir); [ -n "$at" ] && adb shell input tap $at || echo "TIDAK KETEMU: $1"; }
 klik() {
   local at
   for _ in $(seq "${2:-10}"); do at=$(letak "$1"); [ -n "$at" ] && { adb shell input tap $at; return 0; }; sleep 1; done
@@ -54,6 +57,19 @@ head -c 180000000 /dev/urandom > "$d/foto/Camera/VID_20270101_080000.mp4"
 lama=$(find "$d/foto/Camera" -name '*.jpg' | sort | sed -n 5p)
 cp "$lama" "$d/lama/Foto lama/dari dulu.jpg"
 sha_lama=$(sha256sum < "$lama" | cut -d' ' -f1)
+# Satu foto lama hanya ada di NAS. Tanggalnya paling baru, supaya jadi yang pertama di linimasa.
+foto_nas() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import sys
+from PIL import Image
+sys.path.insert(0, "alat")
+from buat_foto_uji import gambar
+ex = Image.Exif()
+ex.get_ifd(0x8769)[0x9003] = sys.argv[3]
+gambar(int(sys.argv[2])).save(sys.argv[1], quality=90, exif=ex)
+PY
+}
+foto_nas "$d/lama/Foto lama/kakek.jpg" 990003 "2027:02:01 09:00:00"
 POTRETKU_TUJUAN=$d/tujuan POTRETKU_DATA=$d/data POTRETKU_LAMA=$d/lama POTRETKU_PORT=8471 POTRETKU_SISA_GB=1 POTRETKU_NAMA="NAS uji" "$nas" > "$out/nas.txt" 2>&1 & layanan=$!
 trap 'kill $jaringan $layanan 2>/dev/null; rm -rf "$d"' EXIT
 sleep 2
@@ -175,6 +191,73 @@ adb shell am force-stop $app
 adb shell am start -W -n $app/.MainActivity --ez sync true >/dev/null
 ada "semua aman lagi setelah izinnya penuh" "Semua foto aman di NAS" 90
 cek "tidak ada yang dikirim ulang" "$sebelum" "$(banyak)"
+
+echo "== foto yang hanya ada di NAS"
+# Foto ini dikirim dulu, lalu dihapus dari HP. Yang di NAS harus tetap ada, dan tetap terlihat dari HP.
+foto_nas "$d/IMG_20270120_100000.jpg" 990004 "2027:01:20 10:00:00"
+adb push "$d/IMG_20270120_100000.jpg" /sdcard/DCIM/Camera/ >/dev/null
+pindai
+sha_jauh=$(sha256sum < "$d/IMG_20270120_100000.jpg" | cut -d' ' -f1)
+echo "$sha_jauh" > "$d/baru"
+sampai "$d/baru" 120 || { echo "SALAH  foto untuk uji ini tidak sampai"; gagal=1; }
+letak_jauh=$(di_nas | grep "$sha_jauh" | cut -c67-)
+adb shell rm /sdcard/DCIM/Camera/IMG_20270120_100000.jpg
+pindai
+hp=$(di_hp)
+sebelum=$(banyak)
+adb shell am force-stop $app
+buka
+read -r W H < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
+sleep 12
+shot sync-12-linimasa 1
+# Petaknya digambar tanpa tulisan, jadi dicoba dari atas sampai foto yang dimaksud terbuka.
+for y in 30 35 40 45 50 25 55; do
+  adb shell input tap $((W / 10)) $((H * y / 100)); sleep 1.5
+  [ -n "$(letak "Foto, .*1 Februari 2027")" ] && break
+  adb shell input keyevent BACK; sleep 1
+  [ -n "$(letak "Album\"")" ] || buka
+done
+ada "foto lama di NAS tampil dan terbuka di HP" "Foto, .*1 Februari 2027" 5
+sleep 4
+shot sync-13-foto-nas 0
+adb shell input swipe $((W / 2)) $((H * 6 / 10)) $((W / 2)) $((H * 3 / 10)) 150
+ada "disebut hanya ada di NAS" "Hanya ada di NAS" 15
+shot sync-14-info-nas 1
+adb shell input keyevent BACK; sleep 1
+
+klik "Buang\""; sleep 1.5
+klik_akhir "Buang\""
+sleep 3
+shot sync-15-lama-ditolak 0
+cek "foto di folder lama tidak bisa dibuang" ya "$([ -f "$d/lama/Foto lama/kakek.jpg" ] && echo ya)"
+
+adb shell input swipe $((W * 8 / 10)) $((H / 2)) $((W * 2 / 10)) $((H / 2)) 120
+ada "foto yang dihapus dari HP masih bisa dibuka dari NAS" "Foto, .*20 Januari 2027" 10
+cek "menghapus di HP tidak menghapus di NAS" "$sha_jauh" "$(sha256sum "$d/tujuan/$letak_jauh" | cut -d' ' -f1)"
+klik "Buang\""; sleep 1.5
+shot sync-16-tanya 0
+cek "belum dibuang sebelum disetujui" ya "$([ -f "$d/tujuan/$letak_jauh" ] && echo ya)"
+klik_akhir "Buang\""
+for _ in $(seq 20); do [ -f "$d/tujuan/$letak_jauh" ] || break; sleep 1; done
+sleep 1
+shot sync-17-dibuang 0
+cek "pindah utuh ke tempat sampah NAS" "$sha_jauh" "$(find "$d/tujuan/.potretku/sampah/$sha_jauh" -name '*.jpg' -exec sha256sum {} + | cut -d' ' -f1)"
+cek "foto lain di NAS tidak ikut pindah" "$((sebelum - 1))" "$(banyak)"
+adb shell am force-stop $app
+adb shell am start -W -n $app/.MainActivity --ez sync true >/dev/null
+sleep 3
+for _ in 1 2 3 4 5; do
+  [ -n "$(letak "Tempat sampah NAS")" ] && break
+  adb shell input swipe $((W / 2)) $((H * 7 / 10)) $((W / 2)) $((H * 3 / 10)) 300; sleep 1.5
+done
+klik "Tempat sampah NAS"
+ada "tampil di tempat sampah NAS" "IMG_20270120_100000" 15
+shot sync-18-sampah-nas 1
+klik "Kembalikan"
+for _ in $(seq 20); do [ -f "$d/tujuan/$letak_jauh" ] && break; sleep 1; done
+cek "kembali ke tempat asalnya dengan isi yang sama" "$sha_jauh" "$(sha256sum "$d/tujuan/$letak_jauh" | cut -d' ' -f1)"
+cek "tidak ada foto NAS yang hilang" "$sebelum" "$(banyak)"
+cek "file di HP tetap tidak tersentuh" "$hp" "$(di_hp)"
 
 adb logcat -d > "$out/logcat-sync.txt"
 grep -h PotretkuSync "$out/logcat-sync.txt" | tail -40
