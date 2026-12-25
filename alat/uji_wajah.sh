@@ -51,6 +51,7 @@ sleep 1
 adb push /tmp/susulan/. /sdcard/DCIM/Wajah/ >/dev/null
 adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
 adb shell dumpsys battery set ac 1
+adb shell dumpsys battery set status 2
 adb shell cmd jobscheduler run -f $app 41
 tunggu_log 'Wajah: .*Charging' 120 || gagal=1
 adb shell am start -W -n $app/.MainActivity >/dev/null
@@ -62,50 +63,49 @@ sleep 2
 echo "== beri nama"
 klik "Siapa ini?"
 sleep 1.5
-shot w04-potret 1.5
-klik "Beri nama"
-sleep 1.5
 adb shell input text "Contoh%sSatu"
-shot w05-beri-nama 1.5
+shot w04-beri-nama 1.5
 adb shell input keyevent ENTER
-shot w06-dinamai 3
-harus "namanya tampil" tampil 'Contoh Satu'
-echo "== kotak wajah di penampil"
-tap $((W / 4)) $((H * 80 / 100))
-sleep 2
+shot w05-dinamai 1.5
+harus "namanya tampil" tampil '^Contoh Satu$'
+echo "== halaman orang dan kotak wajah"
+sleep 4
+klik "Contoh Satu"
+shot w06-halaman 2.5
+tap $((W * 15 / 100)) $((H * 72 / 100))
+sleep 2.5
 klik "Tampilkan nama"
 shot w07-kotak 2
-tulisan
-harus "nama di kotak wajah" tampil 'Contoh Satu'
+harus "nama di kotak wajah" tampil '^Contoh Satu$'
+klik Lainnya
+shot w08-menu-foto 1.5
+kembali
 klik Info
-shot w08-info 2
-kembali
+shot w09-info 2
 kembali 1.5
-kembali 1.5
-echo "== menu tahan, gabung, dan periksa"
-shot w09-orang 1.5
-adb shell input swipe $X $((H * 45 / 100)) $X $((H * 45 / 100)) 800
+kembali 2
+kembali 2
+echo "== menu tahan, gabung, urungkan"
+adb shell input swipe $((W * 14 / 100)) $((H * 24 / 100)) $((W * 14 / 100)) $((H * 24 / 100)) 900
 shot w10-menu 1.5
-kembali
+harus "menu tahan" tampil 'Sematkan di atas'
+kembali 1.5
 klik "Pilih untuk digabung"
 sleep 1
-tap $((W / 6)) $((H * 30 / 100))
-tap $X $((H * 30 / 100))
+klik "Contoh Satu"
+klik "Siapa ini?"
 shot w11-gabung 1.5
 klik Gabungkan
-shot w12-digabung 2.5
+shot w12-digabung 1.5
 klik Urungkan
-shot w13-diurungkan 2.5
-klik "Ini orang yang sama?"
-shot w14-periksa 2
-kembali
+shot w13-diurungkan 2
 echo "== cari menurut orang"
 klik Cari
 sleep 1.5
 shot w15-cari 1
 klik "Contoh Satu"
 shot w16-hasil 2
-harus "pencarian orang" tampil 'hasil'
+harus "pencarian orang" tampil '^1[0-9] hasil'
 tulisan | grep hasil
 kembali
 kembali 1.5

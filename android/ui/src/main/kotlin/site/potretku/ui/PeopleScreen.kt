@@ -87,6 +87,8 @@ fun PeopleScreen(app: AppState, insets: PaddingValues) {
     var origin by remember { mutableStateOf(Offset.Zero) }
     val all by rememberUpdatedState(x?.people.orEmpty())
     val picked = app.merging
+    val scan = b.people.status.value
+    val scanOn = b.people.enabled.value
     LaunchedEffect(all) { if (picked != null) app.merging = picked.filter { k -> all.any { it.id == k } }.toSet() }
 
     // Potret yang ditahan di tepi layar ikut menggulirkan daftarnya.
@@ -112,6 +114,8 @@ fun PeopleScreen(app: AppState, insets: PaddingValues) {
                 val moved = withTimeoutOrNull(420) {
                     while (true) {
                         val c = awaitPointerEvent(PointerEventPass.Final).changes.first()
+                        // Putaran terakhir dari sentuhan pertama itu sendiri, yang sudah diambil tombol di kartunya.
+                        if (!c.previousPressed) continue
                         if (!c.pressed || c.isConsumed || (c.position - down.position).getDistance() > viewConfiguration.touchSlop) break
                     }
                 }
@@ -163,7 +167,7 @@ fun PeopleScreen(app: AppState, insets: PaddingValues) {
             }
             if (picked == null) {
                 if (x.hints.isNotEmpty()) wide("usul") { HintCard(app, x.hints) }
-                if (x.people.isNotEmpty()) wide("pindai") { ScanStrip(app) }
+                if (x.people.isNotEmpty() && scan.left > 0 && scanOn) wide("pindai") { ScanStrip(app, scan) }
             }
             items(named, { it.id }) { PersonCard(app, it, picked, lift, spots) }
             if (unnamed.isNotEmpty()) {
@@ -243,12 +247,12 @@ private fun HintCard(app: AppState, hints: List<Pair<PersonInfo, PersonInfo>>) {
         Modifier.widthIn(max = 560.dp).fillMaxWidth().press("Ini orang yang sama?", scale = 0.98f) { reviewSheet(app) }.clip(RoundedCornerShape(26.dp)).background(p.accentSoft).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row {
-            hints.take(3).forEachIndexed { i, (a, _) ->
-                Box(Modifier.offset(x = (-15 * i).dp).clip(Arch).background(p.accentSoft).padding(2.dp)) { Portrait(app.backend.people, a.face, Modifier.size(40.dp, 49.dp)) }
+        Row(horizontalArrangement = Arrangement.spacedBy((-15).dp)) {
+            hints.take(3).forEach { (a, _) ->
+                Box(Modifier.clip(Arch).background(p.accentSoft).padding(2.dp)) { Portrait(app.backend.people, a.face, Modifier.size(40.dp, 49.dp)) }
             }
         }
-        Column(Modifier.weight(1f).padding(start = if (hints.size > 1) 0.dp else 14.dp)) {
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Label("Ini orang yang sama?", type(15.sp, 800))
             Label("${Fmt.number(hints.size)} pasangan wajah menunggu jawabanmu", type(13.sp, 500, p.ink2), maxLines = 2)
         }
@@ -259,9 +263,7 @@ private fun HintCard(app: AppState, hints: List<Pair<PersonInfo, PersonInfo>>) {
 
 /** Baris kecil selama masih ada foto yang belum dicari wajahnya. */
 @Composable
-private fun ScanStrip(app: AppState) {
-    val s = app.backend.people.status.value
-    if (s.left == 0 || !app.backend.people.enabled.value) return
+private fun ScanStrip(app: AppState, s: FaceStatus) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Label(scanText(s), type(13.sp, 500, palette.ink2).copy(lineHeight = 18.sp), Modifier.weight(1f), 3)
         Spacer(Modifier.width(10.dp))

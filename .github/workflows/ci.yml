@@ -39,6 +39,7 @@ jobs:
 
   pratinjau:
     name: Pratinjau layar
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -56,7 +57,13 @@ jobs:
           python3 -c "import sys; sys.path.insert(0, 'alat'); import buat_foto_uji as b; [b.gambar(i).save(f'contoh/z{i:02}.jpg') for i in range(24)]"
           for w in 400 500 600 700 800; do cp android/app/src/main/res/font/jakarta_${w/400/500}.ttf /tmp/pjs-$w.ttf; done
       - name: Gambar semua layar
-        run: POTRETKU_CONTOH="$PWD/contoh" gradle -p android/pratinjau --console=plain run --args="$PWD/pratinjau"
+        run: |
+          gradle -p android/pratinjau --console=plain installDist
+          export POTRETKU_CONTOH="$PWD/contoh"
+          hasil="$PWD/pratinjau"
+          cd android/pratinjau
+          # Sinyal QUIT membuat Java mencetak isi semua utasnya, jadi adegan yang macet ketahuan sebabnya.
+          timeout -s QUIT -k 5 900 build/install/pratinjau/bin/pratinjau "$hasil"
       - name: Lembar gambar
         if: always()
         run: python3 alat/lembar_gambar.py pratinjau

@@ -6,6 +6,7 @@ import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -114,7 +115,8 @@ class AndroidPeople(
         )
     }
 
-    private fun charging() = context.getSystemService(BatteryManager::class.java).isCharging
+    /** Tersambung ke listrik. `isCharging` tidak dipakai karena bisa salah saat pengisian dibatasi atau sudah penuh. */
+    private fun charging() = (context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
 
     /** Dipanggil saat aplikasi terbuka dan sudah senggang. */
     fun glance() {
