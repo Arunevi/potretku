@@ -2,6 +2,7 @@
 
 mod cluster;
 pub mod dates;
+mod desktop;
 mod extra;
 mod face;
 mod geo;
@@ -9,17 +10,17 @@ mod library;
 pub mod meta;
 mod people;
 mod search;
+mod share;
 mod sync;
 
-use std::fs::File;
-use std::mem::ManuallyDrop;
-
+pub use desktop::*;
 pub use extra::*;
 pub use face::*;
 pub use library::*;
 pub use meta::Meta;
 pub use people::*;
 pub use search::{Chip, ChipKind};
+pub use share::*;
 pub use sync::*;
 
 uniffi::setup_scaffolding!();
@@ -40,10 +41,10 @@ pub type Result<T, E = CoreError> = std::result::Result<T, E>;
 
 /// File milik pemanggil: tidak ikut ditutup di sini.
 #[cfg(unix)]
-fn borrow_fd(fd: i32) -> ManuallyDrop<File> {
+fn borrow_fd(fd: i32) -> std::mem::ManuallyDrop<std::fs::File> {
     use std::os::fd::FromRawFd;
     // Aman selama pemanggil menjaga fd tetap terbuka, dan `ManuallyDrop` mencegah penutupan ganda.
-    ManuallyDrop::new(unsafe { File::from_raw_fd(fd) })
+    std::mem::ManuallyDrop::new(unsafe { std::fs::File::from_raw_fd(fd) })
 }
 
 /// Membaca lokasi dan data kamera dari file yang sudah dibuka pemanggil.

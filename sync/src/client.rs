@@ -345,7 +345,7 @@ impl Nas {
     }
 
     /// Isi asli mulai dari `from`.
-    pub fn open_file(&self, sha256: &str, from: u64) -> Result<impl Read + Send + 'static> {
+    pub fn open_file(&self, sha256: &str, from: u64) -> Result<impl Read + Send + use<>> {
         let mut r = ureq::http::Request::builder().uri(self.url(&format!("photos/{sha256}/file")));
         if let Some(k) = &self.key {
             r = r.header("authorization", k);

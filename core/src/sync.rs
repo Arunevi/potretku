@@ -1,8 +1,6 @@
 //! Mengirim foto HP ke NAS. Antreannya ada di indeks foto, bahasanya di `docs/aturan-nas.md`.
 
 use std::fs::File;
-use std::io::{Seek, SeekFrom};
-use std::os::fd::FromRawFd;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -486,12 +484,21 @@ impl From<Fault> for Halt {
     }
 }
 
+#[cfg(unix)]
 fn open(host: &dyn SyncHost, i: &Item) -> Option<File> {
+    use std::io::{Seek, SeekFrom};
+    use std::os::fd::FromRawFd;
     let fd = host.open(i.media_id, i.video);
     // Aman: fd-nya sudah dilepas pemiliknya, jadi hanya ditutup di sini.
     let mut f = (fd >= 0).then(|| unsafe { File::from_raw_fd(fd) })?;
     f.seek(SeekFrom::Start(0)).ok()?;
     Some(f)
+}
+
+/// Pengirimnya hanya dipakai di HP.
+#[cfg(not(unix))]
+fn open(_: &dyn SyncHost, _: &Item) -> Option<File> {
+    None
 }
 
 /// Ukuran dan waktu ubah file saat ini.
@@ -602,6 +609,10 @@ impl PhotoIndex {
             let due = now() - number(&lock(&self.reader), LAST_CHECK)? > 86_400;
             if (check || due) && self.recheck(&nas, host)? > 0 {
                 while self.sync_batch(&nas, host)? {}
+            }
+            // Fotonya sudah aman, jadi gagal menyamakan album cukup dicoba lagi di putaran berikutnya.
+            if self.share(&nas, true).unwrap_or(false) {
+                host.changed();
             }
             Ok(())
         };

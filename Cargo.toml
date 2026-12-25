@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["core", "nas", "sync"]
+# Aplikasi komputer punya ruang kerja sendiri, supaya HP dan NAS tidak ikut mengunduh pustakanya.
+exclude = ["komputer"]
 
 [workspace.package]
 version = "0.1.0"
