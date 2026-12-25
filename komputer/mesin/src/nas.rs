@@ -63,6 +63,8 @@ pub(crate) struct SisiNas {
     /// Nomor media foto NAS yang sedang ditampilkan.
     media: Mutex<HashSet<i64>>,
     bangun: (Mutex<Option<Instant>>, Condvar),
+    /// Versi daftar foto yang sudah disamakan dengan NAS.
+    beres: AtomicUsize,
     /// SHA-256 yang isinya sedang diunduh.
     diunduh: (Mutex<HashSet<String>>, Condvar),
     /// Dipegang sebentar oleh yang mengubah daftar foto di indeks.
@@ -177,6 +179,7 @@ impl SisiNas {
             kabar: Default::default(),
             media: Mutex::new(media),
             bangun: Default::default(),
+            beres: Default::default(),
             diunduh: Default::default(),
             susun: Default::default(),
         })
@@ -491,15 +494,26 @@ impl Mesin {
             }
         };
         let pustaka = status.library.clone();
+        let pulih = kunci(&self.nas.kabar).galat.is_some();
         self.nas.catat_kabar(Ok(status));
-        self.nas.terima(&nas, &pustaka)?;
-        self.susun_nas()?;
-        match self.indeks.share(&nas) {
+        let versi = self.keadaan.versi.load(Relaxed);
+        // Kebanyakan putaran tidak menemukan apa pun, jadi tidak perlu memeriksa semuanya lagi.
+        let ada = self.nas.terima(&nas, &pustaka)? || self.nas.beres.load(Relaxed) != versi;
+        if ada {
+            self.susun_nas()?;
+        }
+        let bagi = self.indeks.share(&nas, ada);
+        match &bagi {
             Ok(true) => self.berubah(),
             Ok(false) => {}
             Err(e) => eprintln!("nas: album: {e}"),
         }
-        self.bangunkan();
+        if ada || pulih {
+            self.bangunkan();
+        }
+        if bagi.is_ok() && self.keadaan.versi.load(Relaxed) == versi {
+            self.nas.beres.store(versi, Relaxed);
+        }
         Ok(())
     }
 
@@ -704,7 +718,7 @@ impl Mesin {
     fn sambungkan(self: &Arc<Self>, alamat: &str, kode: &str) -> Hasil<Value> {
         let (alamat, kode) = client::read_link(alamat).unwrap_or((alamat.into(), kode.into()));
         if kode.is_empty() {
-            return Err("Isi kodenya juga. Kodenya bisa dibuat di Potretku di HP, di bagian NAS.".into());
+            return Err("Isi kodenya juga. Kodenya dibuat di Potretku di HP, lewat Pasangkan perangkat lain.".into());
         }
         let salah = |f: Fault| match f {
             Fault::Refused { code: c, .. } if c == code::WRONG_CODE => Galat("Kodenya salah atau sudah dipakai. Buat kode baru lalu coba lagi.".into()),

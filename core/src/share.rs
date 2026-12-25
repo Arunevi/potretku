@@ -369,9 +369,10 @@ impl PhotoIndex {
     }
 
     /// Menyamakan catatan dengan perangkat lain lewat NAS. Mengembalikan benar kalau ada yang berubah di sini.
-    pub fn share(&self, nas: &Nas) -> Result<bool, SyncError> {
+    /// `edited` boleh salah kalau pemanggil yakin tidak ada yang berubah di sini sejak panggilan terakhir yang berhasil.
+    pub fn share(&self, nas: &Nas, edited: bool) -> Result<bool, SyncError> {
         let library = nas.status()?.library;
-        let mut any = self.within(|tx| note_local(tx, false))?;
+        let mut any = edited && self.within(|tx| note_local(tx, false))?;
         let (known, mut after) = {
             let c = lock(&self.reader);
             let s: Option<String> = c.prepare_cached("SELECT value FROM setting WHERE key = ?").map_err(crate::CoreError::from)?.query_row([CURSOR], |r| r.get(0)).optional().map_err(crate::CoreError::from)?;
@@ -382,8 +383,10 @@ impl PhotoIndex {
             after = 0;
             self.within(|tx| Ok(tx.execute("UPDATE share_note SET sent = 0", [])?))?;
         }
+        let mut news = known != library;
         loop {
             let page = nas.changes(after)?;
+            news |= !page.changes.is_empty();
             let more = page.more && page.next > after;
             after = page.next;
             let list: Vec<ChangeIn> = page.changes.into_iter().map(|c| c.change).collect();
@@ -395,6 +398,9 @@ impl PhotoIndex {
             if !more {
                 break;
             }
+        }
+        if !edited && !news {
+            return Ok(false);
         }
         any |= self.within(|tx| note_local(tx, true))?;
         let out: Vec<ChangeIn> = {

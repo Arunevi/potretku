@@ -1,8 +1,8 @@
 # Potretku
 
-Galeri foto pribadi yang cepat. Fotomu tersusun menurut tanggal dan tempat, dan semuanya diproses di HP sendiri.
+Galeri foto pribadi yang cepat, untuk Android, Mac, dan Windows. Fotomu tersusun menurut tanggal dan tempat, dan semuanya diproses di perangkatmu sendiri.
 
-Yang ada sekarang adalah **galeri di Android**, lengkap dengan **sync ke NAS sendiri**:
+Di **Android**, lengkap dengan **sync ke NAS sendiri**:
 
 - Lima kerapatan dari Tahun sampai Besar, diganti dengan cubitan, dan lompat ke bulan mana pun.
 - Kilas balik dari perjalanan dan hari yang sama di tahun lalu, diputar sebagai cerita.
@@ -17,11 +17,20 @@ Yang ada sekarang adalah **galeri di Android**, lengkap dengan **sync ke NAS sen
 - Sync ke NAS: foto asli tersalin utuh ke layanan kecil di NAS sendiri, lanjut dari potongan terakhir kalau terputus, dan dicek ulang dengan SHA-256. Yang ada di HP tidak pernah dihapus, dan file di NAS tidak pernah ditimpa.
 - Memperbarui diri: versi baru muncul di atas foto dan dipasang dengan sekali ketuk.
 
+Di **Mac dan Windows**, tampilannya sama dengan menu di samping:
+
+- Membaca folder mana pun di komputer, termasuk folder NAS yang dibuka lewat Finder atau Explorer. File aslinya hanya dibaca.
+- Tersambung ke layanan NAS Potretku: foto baru dan foto lama tampil bersama foto di komputer, tanpa dobel. Isinya baru diambil saat dibuka, dan foto di NAS tidak pernah diubah atau dihapus.
+- Album, favorit, arsip, keterangan, tanggal, dan lokasi sama di semua perangkat yang tersambung ke NAS itu.
+- Hampir semuanya bisa dengan keyboard. Tekan `?` untuk melihat pintasannya.
+- Foto diseret keluar jendela untuk menyalinnya, dan folder diseret masuk untuk menambahkannya.
+- Memperbarui diri dengan satu tombol, seperti di HP.
+
 Tanggal, lokasi, dan keterangan yang diubah hanya dicatat di Potretku, file fotonya tetap. Folder terkunci menyembunyikan foto di dalam Potretku saja: filenya tidak dienkripsi, jadi aplikasi galeri lain masih bisa melihatnya.
 
 Potretku memakai internet untuk dua hal: mengambil versi baru dari halaman Releases repo ini, dan mengirim foto ke NAS yang dipasangkan pemiliknya sendiri. Tanpa NAS, foto dan lokasinya tidak dikirim ke mana pun. Membuang dan menghapus foto selalu lewat konfirmasi Android.
 
-Tahap berikutnya adalah aplikasi komputer dan pengenalan wajah.
+Tahap berikutnya adalah pengenalan wajah.
 
 ## Susunan
 
@@ -30,6 +39,9 @@ Tahap berikutnya adalah aplikasi komputer dan pengenalan wajah.
 | `core/` | Inti Rust: indeks SQLite, tanggal, tempat, kumpulan peta, dan pencarian. Dipakai bersama oleh HP, komputer, dan NAS. |
 | `sync/` | Bahasa bersama antara HP, komputer, dan NAS. Aturannya di [`docs/aturan-nas.md`](docs/aturan-nas.md). |
 | `nas/` | Layanan kecil untuk NAS yang menerima, mengecek, dan menyimpan foto. [Cara memasangnya di Synology](docs/pasang-di-synology.md). |
+| `komputer/mesin/` | Isi aplikasi komputer tanpa jendelanya: memindai folder, gambar kecil, foto NAS, dan semua perintah layar. |
+| `komputer/ui/` | Layar aplikasi komputer, halaman biasa tanpa kerangka kerja. |
+| `komputer/aplikasi/` | Jendela Tauri: dialog, seret, papan klip, menu, dan pembaruan. |
 | `android/ui/` | Semua layar, ditulis dengan Compose tanpa kode khusus Android. |
 | `android/app/` | Bagian yang bicara dengan Android: izin, MediaStore, gambar kecil, dan video. |
 | `android/pratinjau/` | Menggambar layar `ui` di komputer tanpa Android SDK. |
@@ -46,6 +58,17 @@ cd android && ./gradlew :app:assembleRelease
 
 APK ada di `android/app/build/outputs/apk/release/`. Setiap push juga dibangun di GitHub Actions, lalu dicoba di emulator dengan 6.000 foto palsu dan dengan NAS tiruan yang jaringannya sengaja diganggu.
 
+### Aplikasi komputer
+
+`komputer/` adalah workspace Cargo sendiri. Untuk mengembangkan layarnya, jalankan tanpa jendela lalu buka alamat yang dicetak:
+
+```sh
+cd komputer
+cargo run --release -p potretku-mesin --example layar -- /tmp/data ui ~/Pictures
+```
+
+Aplikasinya dibangun dengan [Tauri](https://tauri.app): `cd komputer/aplikasi && npx @tauri-apps/cli build`. Setiap push dibangun di Mac dan Windows sungguhan, dipasang dari installernya, dipakai oleh [`alat/uji_layar.js`](alat/uji_layar.js), lalu memperbarui dirinya ke versi pura-pura yang lebih baru.
+
 ### Merilis dan memperbarui
 
 Naikkan `versionName` di `android/app/build.gradle.kts`, tulis `alat/catatan-rilis/<versi>.md`, gabungkan ke `main`, lalu jalankan alur **Rilis**. Baris yang diawali `- ` di catatan itu tampil di aplikasi sebagai daftar yang baru.
@@ -57,6 +80,10 @@ Setiap rilis membawa `terbaru.json`, daftar versi terbaru yang alamatnya tidak p
 ```
 
 Aplikasi di HP mengecek daftar itu saat dibuka, paling sering sekali dalam enam jam. File baru dipasang hanya kalau SHA-256-nya cocok dan kunci tanda tangannya sama dengan yang terpasang. Mulai Android 12, pemasangannya tidak bertanya lagi setelah izin memasang diberikan sekali.
+
+Untuk komputer, naikkan `version` di `komputer/Cargo.toml`, tulis catatannya, lalu jalankan alur **Rilis komputer**. Bagian `mac` dan `windows` di `terbaru.json` membawa `tanda`, tanda tangan yang dicek aplikasi sebelum memasang. Kuncinya diturunkan dari kunci APK, jadi tidak ada kunci kedua yang harus dijaga.
+
+Rilis HP dan rilis komputer berbagi satu urutan nomor versi. Halaman rilis terbaru bisa berisi salah satunya saja, sedangkan `terbaru.json` selalu memuat keduanya.
 
 ### Kunci tanda tangan
 

@@ -41,6 +41,49 @@ def potret(ke):
         subprocess.run(["import", "-window", "root", ke], check=False)
 
 
+def jendela_folder(folder, x, y, w, h):
+    """Membuka folder di Finder atau Explorer, di sebelah jendela Potretku."""
+    if MAC:
+        skrip = f'''tell application "Finder"
+            open (POSIX file "{folder}" as alias)
+            set bounds of front Finder window to {{{x}, {y}, {x + w}, {y + h}}}
+            set current view of front Finder window to icon view
+        end tell'''
+        print(subprocess.run(["osascript", "-e", skrip], capture_output=True, text=True, timeout=60).stderr)
+    elif WIN:
+        import ctypes
+
+        os.startfile(folder)
+        for _ in range(40):
+            time.sleep(0.25)
+            if j := ctypes.windll.user32.FindWindowW("CabinetWClass", None):
+                ctypes.windll.user32.MoveWindow(j, x, y, w, h, True)
+                return
+
+
+def seret(dari, ke):
+    """Menekan tombol tetikus, bergerak pelan melewati tepi jendela, lalu melepasnya."""
+    titik = [(dari[0] + (ke[0] - dari[0]) * i / 40, dari[1] + (ke[1] - dari[1]) * i / 40) for i in range(41)]
+    if MAC:
+        # cliclick memakai titik logis.
+        a = [f"dd:{int(dari[0])},{int(dari[1])}", "w:900"] + [x for t in titik for x in (f"dm:{int(t[0])},{int(t[1])}", "w:30")]
+        subprocess.run(["cliclick", *a, "w:900", f"du:{int(ke[0])},{int(ke[1])}"], check=False, timeout=60)
+    elif WIN:
+        import ctypes
+
+        u = ctypes.windll.user32
+        u.SetCursorPos(int(dari[0]), int(dari[1]))
+        time.sleep(0.3)
+        u.mouse_event(2, 0, 0, 0, 0)
+        time.sleep(0.9)
+        for x, y in titik:
+            u.SetCursorPos(int(x), int(y))
+            u.mouse_event(1, 0, 0, 0, 0)
+            time.sleep(0.03)
+        time.sleep(0.9)
+        u.mouse_event(4, 0, 0, 0, 0)
+
+
 def siapkan_foto(folder):
     subprocess.run([PY, ALAT / "buat_foto_uji.py", folder, str(JUMLAH)], check=True)
     shutil.copy(ALAT / "uji_video.mp4", folder / "Camera" / "VID_uji.mp4")
@@ -76,6 +119,14 @@ def jalankan(apl, uji, lingkungan, gambar, awal, batas):
         if h.get("selesai"):
             time.sleep(1)
             return h
+        if l := h.get("letak"):
+            tujuan = pathlib.Path(tempfile.mkdtemp()).resolve()
+            jendela_folder(tujuan, 800, 60, 220, 600)
+            time.sleep(1.5)
+            s = l["skala"] if MAC else 1
+            seret((l["x"] / s, l["y"] / s), (910, 420))
+            time.sleep(2)
+            print("\n== Diseret ke folder lain:", [f"{f.name} {f.stat().st_size}" for f in tujuan.iterdir()] or "TIDAK ADA YANG SAMPAI")
         potret(str(gambar / f"{awal}-{h['potret']}.png"))
         hasil.unlink()
     potret(str(gambar / f"{awal}-macet.png"))
@@ -123,7 +174,7 @@ def main():
     (data / "sumber.json").write_text(json.dumps([{"alamat": str(foto)}]))
     sidik = {f: f.stat().st_mtime_ns for f in foto.rglob("*") if f.is_file()}
     env = {"POTRETKU_DATA": str(data), "POTRETKU_DAFTAR": "http://127.0.0.1:9/tidak-ada"}
-    baik = periksa("Memakai aplikasi", jalankan(apl, {"jumlah": jumlah, "khusus": khusus, "rusak": ["rusak.jpg"]}, env, keluar, "pakai", 420))
+    baik = periksa("Memakai aplikasi", jalankan(apl, {"jumlah": jumlah, "khusus": khusus, "rusak": ["rusak.jpg"], "seret": MAC or WIN}, {**env, "POTRETKU_JENDELA": "0,30,790,690"}, keluar, "pakai", 420))
     if {f: f.stat().st_mtime_ns for f in foto.rglob("*") if f.is_file()} != sidik:
         print("  GAGAL foto asli berubah")
         baik = False

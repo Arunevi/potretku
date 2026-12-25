@@ -103,6 +103,7 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: |
+          [ "$RUNNER_OS" != macOS ] || brew install --quiet cliclick || true
           py=$(command -v python3 || command -v python)
           "$py" alat/uji_komputer.py "$APL" "$RUNNER_TEMP/hasil" "$(ls "$RUNNER_TEMP"/dua/*)" 9.9.9
       - uses: actions/upload-artifact@v4

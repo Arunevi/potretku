@@ -28,6 +28,13 @@
     // Pemanggilnya memotret layar, lalu menghapus file hasilnya.
     await tidur(3500)
   }
+  /** Letak tengah satu petak foto di layar komputer, dan nama filenya. */
+  const letak = async () => {
+    const [x, y, skala] = await api('uji_letak')
+    const e = document.querySelector('.g-isi .k .kg')
+    const r = e.getBoundingClientRect()
+    return { x: x + (r.x + r.width / 2) * skala, y: y + (r.y + r.height / 2) * skala, skala }
+  }
   const langkah = async (nama, f) => {
     try {
       H.langkah[nama] = { ok: true, isi: (await f()) ?? null }
@@ -138,6 +145,18 @@
       await tunggu('termuat', () => D.album.some(a => a.n === 'Uji' || a.nama === 'Uji') && D.peta.get(ids[0]).fav)
     })
     await langkah('papan klip', () => api('salin_gambar', { ids: [g.L[0].id] }).then(() => {}))
+    if (UJI.seret)
+      await langkah('siap diseret', async () => {
+        g.gulir.scrollTop = 300
+        await tidur(600)
+        H.letak = await letak()
+        await potret('seret')
+        delete H.letak
+        // Pemanggilnya menyeret petak itu ke jendela folder.
+        await tidur(9000)
+        g.gulir.scrollTop = 0
+        P.Pilih.kosong()
+      })
     await langkah('tempat', async () => {
       P.Nav.ke('tempat')
       await tidur(1500)

@@ -124,6 +124,12 @@ impl Pusat {
                 Ok(self.baru.json())
             }
             "pembaruan_pasang" => pembaruan::pasang(self).map(|_| Value::Null),
+            // Letak isi jendela di layar, untuk menggerakkan tetikusnya.
+            #[cfg(feature = "uji")]
+            "uji_letak" => self.jendela().and_then(|j| {
+                let (p, s) = (j.inner_position().map_err(galat)?, j.scale_factor().map_err(galat)?);
+                Ok(json!([p.x, p.y, s]))
+            }),
             #[cfg(feature = "uji")]
             "uji_hasil" => {
                 std::fs::write(std::env::var("POTRETKU_HASIL").unwrap(), v.to_string()).unwrap();
@@ -201,6 +207,12 @@ fn siapkan(app: &AppHandle) -> Hasil<()> {
         _ => b,
     };
     let j = b.build().map_err(galat)?;
+    #[cfg(feature = "uji")]
+    if let Ok(u) = std::env::var("POTRETKU_JENDELA") {
+        let u: Vec<f64> = u.split(',').map(|n| n.parse().unwrap()).collect();
+        j.set_size(tauri::LogicalSize::new(u[2], u[3])).map_err(galat)?;
+        j.set_position(tauri::LogicalPosition::new(u[0], u[1])).map_err(galat)?;
+    }
     j.on_window_event(move |e| {
         let WindowEvent::DragDrop(e) = e else { return };
         if SEDANG_SERET.load(Relaxed) {

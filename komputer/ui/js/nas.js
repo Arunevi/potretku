@@ -22,7 +22,7 @@ export const jalurNas = j =>
 
 export function sambungNas() {
   const l = lembar(
-    `<form class="tanya nas-s"><p>Buka Potretku di HP, lalu di bagian NAS buat kode untuk perangkat lain. Kalau belum ada HP yang tersambung, kodenya tertulis di log layanan Potretku di NAS.</p>
+    `<form class="tanya nas-s"><p>Di Potretku di HP, buka Pengaturan, Sync ke NAS, lalu Pasangkan perangkat lain. Kalau HP-mu belum tersambung, kodenya ada di log layanan Potretku di NAS.</p>
     <label class="isian"><span>Alamat NAS atau tautannya</span><input name="alamat" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://nas.contoh.ts.net" maxlength="300" value="${esc(D.nas?.alamat || '')}"></label>
     <label class="isian"><span>Kode</span><input name="kode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" maxlength="12"></label>
     <p class="nas-g" role="alert" hidden></p>

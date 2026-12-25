@@ -105,7 +105,7 @@ impl Perangkat {
     fn bagi(&self) -> bool {
         // Catatan memakai milidetik, dan urutan di sini harus jelas.
         std::thread::sleep(Duration::from_millis(3));
-        self.x.share(&self.nas).unwrap()
+        self.x.share(&self.nas, true).unwrap()
     }
     fn foto(&self, h: char) -> Photo {
         self.x.photo(self.id(h)).unwrap().unwrap()
@@ -243,7 +243,7 @@ fn salinan_terkunci_dan_nas_baru() {
     let lain = Rumah::baru();
     let k = lain.nas.new_code(None).unwrap();
     let p = client::Nas::new(&lain.alamat, None).unwrap().pair(&k, "hp", DeviceKind::Phone).unwrap();
-    hp.x.share(&client::Nas::new(&lain.alamat, Some(&p.key)).unwrap()).unwrap();
+    hp.x.share(&client::Nas::new(&lain.alamat, Some(&p.key)).unwrap(), true).unwrap();
     let tv = lain.perangkat("tv", 900);
     tv.isi("a");
     tv.bagi();
