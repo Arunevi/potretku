@@ -9,9 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 use potretku_core::{dates, meta};
-use potretku_sync::wire::{
-    CHUNK, FileKey, NasPhoto, Present, Scan, Status, UploadStart, UploadState, code,
-};
+use potretku_sync::wire::{CHUNK, FileKey, NasPhoto, Present, Scan, Status, UploadStart, UploadState, code};
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 
@@ -31,20 +29,13 @@ pub struct Problem {
 pub type Res<T> = Result<T, Problem>;
 
 pub fn problem(code: &'static str, message: impl Into<String>) -> Problem {
-    Problem {
-        code,
-        message: message.into(),
-        offset: None,
-    }
+    Problem { code, message: message.into(), offset: None }
 }
 
 impl From<rusqlite::Error> for Problem {
     fn from(e: rusqlite::Error) -> Self {
         eprintln!("Data layanan bermasalah: {e}");
-        problem(
-            code::INTERNAL,
-            "Data layanan di NAS bermasalah. Lihat log-nya.",
-        )
+        problem(code::INTERNAL, "Data layanan di NAS bermasalah. Lihat log-nya.")
     }
 }
 
@@ -56,19 +47,13 @@ impl From<io::Error> for Problem {
         eprintln!("File di NAS bermasalah: {e}");
         match e.kind() {
             io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => read_only(),
-            _ => problem(
-                code::INTERNAL,
-                "File di NAS tidak bisa dibaca atau ditulis. Lihat log layanannya.",
-            ),
+            _ => problem(code::INTERNAL, "File di NAS tidak bisa dibaca atau ditulis. Lihat log layanannya."),
         }
     }
 }
 
 fn read_only() -> Problem {
-    problem(
-        code::READ_ONLY,
-        "Folder tujuan di NAS tidak bisa ditulis. Periksa disk dan izin foldernya.",
-    )
+    problem(code::READ_ONLY, "Folder tujuan di NAS tidak bisa ditulis. Periksa disk dan izin foldernya.")
 }
 
 pub fn now() -> i64 {
@@ -76,9 +61,7 @@ pub fn now() -> i64 {
 }
 
 pub fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
 /// Hasil pemeriksaan akhir satu kiriman.
@@ -104,10 +87,8 @@ pub struct Nas {
 
 impl Nas {
     pub fn open(cfg: Config) -> Result<Arc<Self>, String> {
-        fs::create_dir_all(&cfg.data)
-            .map_err(|e| format!("Folder data {} tidak bisa dibuat: {e}", cfg.data.display()))?;
-        let db = store::open(&cfg.data.join("nas.db"))
-            .map_err(|e| format!("Data di {} tidak bisa dibuka: {e}", cfg.data.display()))?;
+        fs::create_dir_all(&cfg.data).map_err(|e| format!("Folder data {} tidak bisa dibuat: {e}", cfg.data.display()))?;
+        let db = store::open(&cfg.data.join("nas.db")).map_err(|e| format!("Data di {} tidak bisa dibuka: {e}", cfg.data.display()))?;
         let fail = |e: rusqlite::Error| e.to_string();
         let library = match store::meta(&db, "library").map_err(fail)? {
             Some(l) => l,
@@ -119,10 +100,7 @@ impl Nas {
         };
         let roots = roots_key(&cfg);
         let listed = store::meta(&db, "listed").map_err(fail)?.as_deref() == Some(&roots);
-        let pass = store::meta(&db, "pass")
-            .map_err(fail)?
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(0);
+        let pass = store::meta(&db, "pass").map_err(fail)?.and_then(|p| p.parse().ok()).unwrap_or(0);
         Ok(Arc::new(Self {
             db: Mutex::new(db),
             library,
@@ -146,15 +124,7 @@ impl Nas {
     }
 
     fn root(&self, name: &str) -> Option<&Path> {
-        if name == NEW {
-            Some(&self.cfg.target)
-        } else {
-            self.cfg
-                .old
-                .iter()
-                .find(|(n, _)| n == name)
-                .map(|(_, p)| p.as_path())
-        }
+        if name == NEW { Some(&self.cfg.target) } else { self.cfg.old.iter().find(|(n, _)| n == name).map(|(_, p)| p.as_path()) }
     }
 
     fn work(&self) -> PathBuf {
@@ -172,15 +142,10 @@ impl Nas {
         match (fs::read_to_string(&mark), known) {
             (Ok(m), Some(_)) if m.trim() == self.library => Ok(()),
             (Ok(_) | Err(_), None) => {
-                fs::create_dir_all(self.work())
-                    .and_then(|()| fs::write(&mark, &self.library))
-                    .map_err(|e| {
-                        eprintln!(
-                            "Folder tujuan {} tidak bisa ditulis: {e}",
-                            self.cfg.target.display()
-                        );
-                        read_only()
-                    })?;
+                fs::create_dir_all(self.work()).and_then(|()| fs::write(&mark, &self.library)).map_err(|e| {
+                    eprintln!("Folder tujuan {} tidak bisa ditulis: {e}", self.cfg.target.display());
+                    read_only()
+                })?;
                 store::set_meta(&self.db(), "target", "1")?;
                 Ok(())
             }
@@ -197,8 +162,7 @@ impl Nas {
 
     /// Dipakai saat pengguna sengaja mengganti folder tujuan.
     pub fn accept_target(&self) -> Res<()> {
-        self.db()
-            .execute("DELETE FROM meta WHERE key = 'target'", [])?;
+        self.db().execute("DELETE FROM meta WHERE key = 'target'", [])?;
         self.target_ready()
     }
 
@@ -215,26 +179,14 @@ impl Nas {
     /// Kode untuk memasangkan satu perangkat. Tanpa `minutes`, berlaku sampai dipakai.
     pub fn new_code(&self, minutes: Option<i64>) -> Res<String> {
         const LETTERS: &[u8] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-        let code: String = random::<8>()
-            .iter()
-            .map(|b| LETTERS[usize::from(*b) % LETTERS.len()] as char)
-            .collect();
+        let code: String = random::<8>().iter().map(|b| LETTERS[usize::from(*b) % LETTERS.len()] as char).collect();
         store::add_code(&self.db(), &code, minutes.map(|m| now() + m * 60))?;
         Ok(format!("{}-{}", &code[..4], &code[4..]))
     }
 
     /// Mengembalikan nomor perangkat dan kuncinya.
-    pub fn pair(
-        &self,
-        typed: &str,
-        name: &str,
-        kind: potretku_sync::wire::DeviceKind,
-    ) -> Res<(i64, String)> {
-        let code: String = typed
-            .chars()
-            .filter(char::is_ascii_alphanumeric)
-            .map(|c| c.to_ascii_uppercase())
-            .collect();
+    pub fn pair(&self, typed: &str, name: &str, kind: potretku_sync::wire::DeviceKind) -> Res<(i64, String)> {
+        let code: String = typed.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_uppercase()).collect();
         let t = now();
         {
             let mut w = self.wrong.lock().unwrap_or_else(|e| e.into_inner());
@@ -242,42 +194,23 @@ impl Nas {
                 *w = (t, 0);
             }
             if w.1 >= 10 {
-                return Err(problem(
-                    code::SLOW_DOWN,
-                    "Terlalu banyak kode yang salah. Tunggu satu menit.",
-                ));
+                return Err(problem(code::SLOW_DOWN, "Terlalu banyak kode yang salah. Tunggu satu menit."));
             }
             if !store::use_code(&self.db(), &code, t)? {
                 w.1 += 1;
-                return Err(problem(
-                    code::WRONG_CODE,
-                    "Kodenya salah, sudah dipakai, atau sudah kedaluwarsa.",
-                ));
+                return Err(problem(code::WRONG_CODE, "Kodenya salah, sudah dipakai, atau sudah kedaluwarsa."));
             }
         }
         let key = random_hex(32);
-        let name: String = name
-            .trim()
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(60)
-            .collect();
-        let name = if name.is_empty() {
-            "Perangkat".to_string()
-        } else {
-            name
-        };
+        let name: String = name.trim().chars().filter(|c| !c.is_control()).take(60).collect();
+        let name = if name.is_empty() { "Perangkat".to_string() } else { name };
         let id = store::add_device(&self.db(), &name, kind, &Sha256::digest(&key), t)?;
         println!("Perangkat baru terpasang: {name}");
         Ok((id, key))
     }
 
     pub fn device(&self, key: &str) -> Res<Option<i64>> {
-        Ok(store::device_by_key(
-            &self.db(),
-            &Sha256::digest(key),
-            now(),
-        )?)
+        Ok(store::device_by_key(&self.db(), &Sha256::digest(key), now())?)
     }
 
     pub fn status(&self) -> Res<Status> {
@@ -296,11 +229,7 @@ impl Nas {
             total,
             reserve: self.cfg.reserve,
             writable: ready,
-            scan: Scan {
-                listed: self.listed.load(Relaxed),
-                hashed,
-                files,
-            },
+            scan: Scan { listed: self.listed.load(Relaxed), hashed, files },
             last_stored: store::meta(&c, "last_stored")?.and_then(|v| v.parse().ok()),
             layout: self.cfg.layout.folder(now()),
         })
@@ -331,28 +260,17 @@ impl Nas {
             store::see_files(&mut self.db(), name, pass, &batch)?;
             let known = store::known_in(&self.db(), name)?;
             if !complete {
-                eprintln!(
-                    "Sebagian isi {name} tidak bisa dibaca, jadi catatan lamanya dipertahankan."
-                );
+                eprintln!("Sebagian isi {name} tidak bisa dibaca, jadi catatan lamanya dipertahankan.");
             } else if seen == 0 && known > 0 {
                 // Lebih mungkin disknya belum terpasang daripada semua foto dihapus sekaligus.
-                eprintln!(
-                    "{name} tampak kosong padahal tadinya berisi {known} file. Dianggap belum terpasang."
-                );
+                eprintln!("{name} tampak kosong padahal tadinya berisi {known} file. Dianggap belum terpasang.");
             } else {
                 store::forget_unseen(&self.db(), name, pass)?;
             }
-            println!(
-                "{name}: {seen} file didata dalam {} detik",
-                start.elapsed().as_secs()
-            );
+            println!("{name}: {seen} file didata dalam {} detik", start.elapsed().as_secs());
         }
         // Folder lama yang sudah tidak dipasang lagi.
-        let names: Vec<String> = self
-            .db()
-            .prepare("SELECT DISTINCT root FROM file")?
-            .query_map([], |r| r.get(0))?
-            .collect::<Result<_, _>>()?;
+        let names: Vec<String> = self.db().prepare("SELECT DISTINCT root FROM file")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
         for n in names.iter().filter(|n| self.root(n).is_none()) {
             store::forget_unseen(&self.db(), n, i64::MAX)?;
         }
@@ -367,9 +285,7 @@ impl Nas {
 
     /// Menghitung satu file yang belum pernah dihitung. Salah kalau tidak ada lagi.
     pub fn hash_one(&self) -> Res<bool> {
-        let Some(f) = store::next_unhashed(&self.db())? else {
-            return Ok(false);
-        };
+        let Some(f) = store::next_unhashed(&self.db())? else { return Ok(false) };
         let began = Instant::now();
         self.learn(&f, || {
             // HP yang sedang mengirim lebih penting.
@@ -402,12 +318,7 @@ impl Nas {
         };
         if before != f.stamp || after != f.stamp {
             // Berubah sejak didata. Dicatat ulang, dan dihitung lagi nanti.
-            store::see_files(
-                &mut self.db(),
-                &f.root,
-                self.pass.load(Relaxed),
-                &[(f.path.clone(), after)],
-            )?;
+            store::see_files(&mut self.db(), &f.root, self.pass.load(Relaxed), &[(f.path.clone(), after)])?;
             if before != after {
                 store::fail_file(&self.db(), f.id)?;
             }
@@ -421,31 +332,11 @@ impl Nas {
     }
 
     /// Mencatat foto beserta tanggal, lokasi, dan ukurannya.
-    fn remember(
-        &self,
-        sha: &[u8; 32],
-        path: &Path,
-        st: Stamp,
-        sent: Option<&UploadStart>,
-    ) -> Res<()> {
-        let name = sent
-            .map(|s| s.name.clone())
-            .or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned()))
-            .unwrap_or_default();
-        let mime = sent
-            .map(|s| s.mime.clone())
-            .filter(|m| m.contains('/'))
-            .or_else(|| files::mime_of(&name).map(Into::into))
-            .unwrap_or_default();
+    fn remember(&self, sha: &[u8; 32], path: &Path, st: Stamp, sent: Option<&UploadStart>) -> Res<()> {
+        let name = sent.map(|s| s.name.clone()).or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
+        let mime = sent.map(|s| s.mime.clone()).filter(|m| m.contains('/')).or_else(|| files::mime_of(&name).map(Into::into)).unwrap_or_default();
         let known = store::has_photo(&self.db(), sha)?;
-        let mut p = NasPhoto {
-            name,
-            mime,
-            size: st.size,
-            modified: st.mtime_ns.div_euclid(1_000_000_000),
-            added: now(),
-            ..NasPhoto::default()
-        };
+        let mut p = NasPhoto { name, mime, size: st.size, modified: st.mtime_ns.div_euclid(1_000_000_000), added: now(), ..NasPhoto::default() };
         if !known {
             let (m, s) = match File::open(path) {
                 Ok(f) => (meta::read(&f, &p.mime), meta::shape(&f, &p.mime)),
@@ -458,8 +349,7 @@ impl Nas {
             p.height = s.height.or(sent.and_then(|s| s.height));
             p.duration_ms = s.duration_ms.or(sent.and_then(|s| s.duration_ms));
             (p.lat, p.lon, p.camera, p.lens, p.iso) = (m.lat, m.lon, m.camera, m.lens, m.iso);
-            (p.f_number, p.exposure, p.focal_mm, p.motion) =
-                (m.f_number, m.exposure, m.focal_mm, m.motion);
+            (p.f_number, p.exposure, p.focal_mm, p.motion) = (m.f_number, m.exposure, m.focal_mm, m.motion);
         }
         store::put_photo(&self.db(), sha, &p)?;
         Ok(())
@@ -471,9 +361,7 @@ impl Nas {
     pub fn find(&self, sha: &[u8; 32]) -> Res<Option<(FileRow, PathBuf)>> {
         let rows = store::files_of(&self.db(), sha)?;
         for f in rows {
-            let Some(path) = self.root(&f.root).map(|r| r.join(&f.path)) else {
-                continue;
-            };
+            let Some(path) = self.root(&f.root).map(|r| r.join(&f.path)) else { continue };
             if Stamp::read(&path).is_ok_and(|s| s == f.stamp) {
                 return Ok(Some((f, path)));
             }
@@ -482,11 +370,7 @@ impl Nas {
     }
 
     fn shown(f: &FileRow) -> String {
-        if f.root == NEW {
-            f.path.clone()
-        } else {
-            format!("{}/{}", f.root, f.path)
-        }
+        if f.root == NEW { f.path.clone() } else { format!("{}/{}", f.root, f.path) }
     }
 
     /// Mencari `sha`, kalau perlu dengan menghitung dulu file lama yang ukurannya sama.
@@ -507,27 +391,16 @@ impl Nas {
         self.must_be_listed()?;
         let mut out = vec![];
         for k in list {
-            let sha =
-                unhex(&k.sha256).ok_or_else(|| problem(code::BAD_REQUEST, "SHA-256 tidak sah."))?;
+            let sha = unhex(&k.sha256).ok_or_else(|| problem(code::BAD_REQUEST, "SHA-256 tidak sah."))?;
             if let Some(path) = self.find_or_hash(&sha, k.size)? {
-                out.push(Present {
-                    sha256: k.sha256.clone(),
-                    path,
-                });
+                out.push(Present { sha256: k.sha256.clone(), path });
             }
         }
         Ok(out)
     }
 
     fn must_be_listed(&self) -> Res<()> {
-        if self.listed.load(Relaxed) {
-            Ok(())
-        } else {
-            Err(problem(
-                code::LISTING,
-                "NAS sedang mendata foto yang sudah ada.",
-            ))
-        }
+        if self.listed.load(Relaxed) { Ok(()) } else { Err(problem(code::LISTING, "NAS sedang mendata foto yang sudah ada.")) }
     }
 
     // --- Menerima foto ---
@@ -553,10 +426,7 @@ impl Nas {
         }
         {
             let mut jobs = self.checking.lock().unwrap_or_else(|e| e.into_inner());
-            match jobs
-                .get(sha)
-                .map(|v| v.lock().unwrap_or_else(|e| e.into_inner()).is_some())
-            {
+            match jobs.get(sha).map(|v| v.lock().unwrap_or_else(|e| e.into_inner()).is_some()) {
                 Some(false) => return Ok(UploadState::Checking),
                 // Hasil lama yang tidak pernah ditanyakan lagi.
                 Some(true) => drop(jobs.remove(sha)),
@@ -571,45 +441,27 @@ impl Nas {
         }
         self.need_room(s.size - offset)?;
         store::put_upload(&self.db(), sha, s, device, now())?;
-        Ok(UploadState::Partial {
-            offset,
-            chunk: CHUNK,
-        })
+        Ok(UploadState::Partial { offset, chunk: CHUNK })
     }
 
     fn need_room(&self, more: u64) -> Res<()> {
         let (free, _) = files::space(&self.cfg.target)?;
         if free < more.saturating_add(self.cfg.reserve) {
-            return Err(problem(
-                code::FULL,
-                format!(
-                    "Ruang NAS tinggal {} GB, dan {} GB sengaja disisakan.",
-                    free >> 30,
-                    self.cfg.reserve >> 30
-                ),
-            ));
+            return Err(problem(code::FULL, format!("Ruang NAS tinggal {} GB, dan {} GB sengaja disisakan.", free >> 30, self.cfg.reserve >> 30)));
         }
         Ok(())
     }
 
     /// Membuka potongan untuk ditulis mulai dari `offset`. Mengembalikan juga ukuran akhirnya.
     pub fn open_part(&self, sha: &[u8; 32], offset: u64) -> Res<(File, u64)> {
-        let s = store::upload(&self.db(), sha)?
-            .ok_or_else(|| problem(code::NOT_FOUND, "Kiriman ini belum dimulai."))?;
+        let s = store::upload(&self.db(), sha)?.ok_or_else(|| problem(code::NOT_FOUND, "Kiriman ini belum dimulai."))?;
         let have = self.received(sha);
         if have != offset {
-            return Err(Problem {
-                offset: Some(have),
-                ..problem(code::OFFSET, "Potongannya tidak bersambung.")
-            });
+            return Err(Problem { offset: Some(have), ..problem(code::OFFSET, "Potongannya tidak bersambung.") });
         }
         self.target_ready()?;
         store::touch_upload(&self.db(), sha, now())?;
-        let f = File::options()
-            .create(true)
-            .write(true)
-            .truncate(false)
-            .open(self.part(sha))?;
+        let f = File::options().create(true).write(true).truncate(false).open(self.part(sha))?;
         Ok((f, s.size))
     }
 
@@ -623,18 +475,13 @@ impl Nas {
                     let Some(start) = store::upload(&self.db(), sha)? else {
                         // Sudah selesai sebelumnya, atau tidak pernah dimulai.
                         return match self.find(sha)? {
-                            Some((f, _)) => Ok(UploadState::Stored {
-                                path: Self::shown(&f),
-                            }),
+                            Some((f, _)) => Ok(UploadState::Stored { path: Self::shown(&f) }),
                             None => Err(problem(code::NOT_FOUND, "Kiriman ini belum dimulai.")),
                         };
                     };
                     let have = self.received(sha);
                     if have != start.size {
-                        return Err(Problem {
-                            offset: Some(have),
-                            ..problem(code::OFFSET, "Belum semua potongan sampai.")
-                        });
+                        return Err(Problem { offset: Some(have), ..problem(code::OFFSET, "Belum semua potongan sampai.") });
                     }
                     let v = Verdict::default();
                     jobs.insert(*sha, v.clone());
@@ -651,10 +498,7 @@ impl Nas {
         loop {
             let done = verdict.lock().unwrap_or_else(|e| e.into_inner()).clone();
             if let Some(r) = done {
-                self.checking
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .remove(sha);
+                self.checking.lock().unwrap_or_else(|e| e.into_inner()).remove(sha);
                 return r.map(|path| UploadState::Stored { path });
             }
             if Instant::now() >= until {
@@ -671,10 +515,7 @@ impl Nas {
         File::open(&part)?.sync_all()?;
         if files::hash(&part, || self.asked_now())? != *sha {
             self.discard(sha)?;
-            return Err(problem(
-                code::MISMATCH,
-                "Isi yang diterima berbeda dari yang dijanjikan. Fotonya perlu dikirim ulang.",
-            ));
+            return Err(problem(code::MISMATCH, "Isi yang diterima berbeda dari yang dijanjikan. Fotonya perlu dikirim ulang."));
         }
         let stamp = Stamp::read(&part)?;
         let folder = self.cfg.layout.folder(s.taken.clamp(0, 4_102_444_799));
@@ -686,9 +527,7 @@ impl Nas {
             let file = files::numbered(&name, n);
             let path = format!("{folder}/{file}");
             // Catatan file yang sudah dihapus dari NAS tidak perlu menahan namanya.
-            if fs::symlink_metadata(dir.join(&file))
-                .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
-            {
+            if fs::symlink_metadata(dir.join(&file)).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
                 store::unclaim(&self.db(), &path)?;
             }
             // Dicatat dulu, baru dipindah: kalau listrik mati di antaranya, fotonya tetap dikenali.
@@ -712,10 +551,7 @@ impl Nas {
                 }
             }
         }
-        Err(problem(
-            code::INTERNAL,
-            "Terlalu banyak file dengan nama yang sama.",
-        ))
+        Err(problem(code::INTERNAL, "Terlalu banyak file dengan nama yang sama."))
     }
 
     /// Membuang potongan kiriman. Foto yang sudah tersimpan tidak tersentuh.
@@ -739,19 +575,12 @@ impl Nas {
 
     pub fn thumb_path(&self, sha: &[u8; 32], size: &str) -> PathBuf {
         let h = hex(sha);
-        self.cfg
-            .data
-            .join("gambar")
-            .join(&h[..2])
-            .join(format!("{h}-{size}"))
+        self.cfg.data.join("gambar").join(&h[..2]).join(format!("{h}-{size}"))
     }
 
     pub fn put_thumb(&self, sha: &[u8; 32], size: &str, body: &[u8]) -> Res<()> {
         if image_type(body).is_none() {
-            return Err(problem(
-                code::BAD_REQUEST,
-                "Gambar kecil harus JPEG atau WebP.",
-            ));
+            return Err(problem(code::BAD_REQUEST, "Gambar kecil harus JPEG atau WebP."));
         }
         if !store::has_photo(&self.db(), sha)? {
             return Err(problem(code::NOT_FOUND, "Fotonya tidak ada di NAS."));
@@ -769,40 +598,17 @@ impl Nas {
 pub fn image_type(b: &[u8]) -> Option<&'static str> {
     match b {
         [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
-        [
-            b'R',
-            b'I',
-            b'F',
-            b'F',
-            _,
-            _,
-            _,
-            _,
-            b'W',
-            b'E',
-            b'B',
-            b'P',
-            ..,
-        ] => Some("image/webp"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
         _ => None,
     }
 }
 
 fn roots_key(cfg: &Config) -> String {
-    cfg.old
-        .iter()
-        .map(|(n, _)| n.as_str())
-        .collect::<Vec<_>>()
-        .join("/")
+    cfg.old.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join("/")
 }
 
 /// Mengunjungi semua foto dan video di bawah `dir`. Salah kalau ada folder yang tidak bisa dibaca.
-fn walk(
-    root: &Path,
-    dir: &Path,
-    depth: u32,
-    visit: &mut impl FnMut(String, Stamp) -> Res<()>,
-) -> Res<bool> {
+fn walk(root: &Path, dir: &Path, depth: u32, visit: &mut impl FnMut(String, Stamp) -> Res<()>) -> Res<bool> {
     let list = match fs::read_dir(dir) {
         Ok(l) => l,
         Err(e) => {

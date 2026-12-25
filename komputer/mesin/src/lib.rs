@@ -39,14 +39,7 @@ impl std::fmt::Display for Galat {
 macro_rules! dari {
     ($($t:ty),*) => {$(impl From<$t> for Galat { fn from(e: $t) -> Self { Galat(e.to_string()) } })*};
 }
-dari!(
-    String,
-    &str,
-    std::io::Error,
-    rusqlite::Error,
-    serde_json::Error,
-    potretku_core::CoreError
-);
+dari!(String, &str, std::io::Error, rusqlite::Error, serde_json::Error, potretku_core::CoreError);
 
 pub(crate) fn kunci<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -106,14 +99,8 @@ pub struct Mesin {
     luar: Box<dyn Luar>,
 }
 
-const KECIL: Batas = Batas {
-    pendek: 400,
-    panjang: 1280,
-};
-const BESAR: Batas = Batas {
-    pendek: 4096,
-    panjang: 4096,
-};
+const KECIL: Batas = Batas { pendek: 400, panjang: 1280 };
+const BESAR: Batas = Batas { pendek: 4096, panjang: 4096 };
 
 pub(crate) fn alamat(l: &Located) -> PathBuf {
     PathBuf::from(format!("{}{}", l.path, l.name))
@@ -166,11 +153,7 @@ impl Mesin {
                 let Some(m) = m.upgrade() else { return };
                 {
                     let g = kunci(&m.bangun.0);
-                    let (mut g, _) = m
-                        .bangun
-                        .1
-                        .wait_timeout_while(g, std::time::Duration::from_secs(5), |b| !*b)
-                        .unwrap_or_else(|e| e.into_inner());
+                    let (mut g, _) = m.bangun.1.wait_timeout_while(g, std::time::Duration::from_secs(5), |b| !*b).unwrap_or_else(|e| e.into_inner());
                     if m.berhenti.load(Relaxed) {
                         return;
                     }
@@ -222,9 +205,7 @@ impl Mesin {
     pub fn gambar_seret(self: &Arc<Self>, id: i64) -> Hasil<Vec<u8>> {
         let g = potretku_gambar::Gambar::dari_jpeg(&self.kecil(&self.satu(id)?)?)?;
         let s = 120.0 / g.lebar.max(g.tinggi) as f64;
-        g.ubah_ukuran((g.lebar as f64 * s) as u32, (g.tinggi as f64 * s) as u32)?
-            .jpeg(85)
-            .map_err(Into::into)
+        g.ubah_ukuran((g.lebar as f64 * s) as u32, (g.tinggi as f64 * s) as u32)?.jpeg(85).map_err(Into::into)
     }
 
     pub fn sumber(&self) -> Vec<Sumber> {
@@ -240,22 +221,14 @@ impl Mesin {
     }
 
     fn satu(&self, id: i64) -> Hasil<Located> {
-        self.indeks
-            .located(&[id])?
-            .pop()
-            .ok_or_else(|| Galat("Foto ini sudah tidak tercatat.".into()))
+        self.indeks.located(&[id])?.pop().ok_or_else(|| Galat("Foto ini sudah tidak tercatat.".into()))
     }
 
     // --- Gambar kecil ---
 
     fn lengkapi_gambar(&self) -> Hasil<()> {
         let versi = self.simpanan.versi_semua()?;
-        let mut kurang: Vec<Located> = self
-            .indeks
-            .located_under("")?
-            .into_iter()
-            .filter(|l| versi.get(&l.media_id) != Some(&versi_file(l)))
-            .collect();
+        let mut kurang: Vec<Located> = self.indeks.located_under("")?.into_iter().filter(|l| versi.get(&l.media_id) != Some(&versi_file(l))).collect();
         // Foto baru lebih mungkin dilihat dulu.
         kurang.sort_by_key(|l| std::cmp::Reverse(l.modified));
         self.keadaan.gambar_selesai.store(0, Relaxed);
@@ -264,8 +237,7 @@ impl Mesin {
             if self.berhenti.load(Relaxed) {
                 break;
             }
-            self.pekerja
-                .install(|| k.par_iter().for_each(|l| _ = self.kecil(l)));
+            self.pekerja.install(|| k.par_iter().for_each(|l| _ = self.kecil(l)));
             self.keadaan.gambar_selesai.fetch_add(k.len(), Relaxed);
         }
         self.keadaan.gambar_semua.store(0, Relaxed);
@@ -302,13 +274,7 @@ impl Mesin {
     fn buat_kecil(&self, l: &Located, v: i64) -> Hasil<Option<Vec<u8>>> {
         let p = alamat(l);
         // Pembaca gambar bisa panik karena file rusak, dan satu file tidak boleh menghentikan semuanya.
-        let buka = std::panic::catch_unwind(|| {
-            if l.mime.starts_with("video/") {
-                potretku_gambar::video(&p, KECIL)
-            } else {
-                potretku_gambar::foto(&p, KECIL)
-            }
-        });
+        let buka = std::panic::catch_unwind(|| if l.mime.starts_with("video/") { potretku_gambar::video(&p, KECIL) } else { potretku_gambar::foto(&p, KECIL) });
         let Ok(Ok(Terbuka { gambar, asli })) = buka else {
             // Disk yang baru saja dicabut bukan berarti fotonya rusak.
             if p.exists() {
@@ -318,11 +284,9 @@ impl Mesin {
         };
         let j = gambar.jpeg(82)?;
         self.simpanan.simpan(l.media_id, v, Some((&j, &gambar)))?;
-        self.indeks
-            .store_colors(vec![l.id], vec![gambar.warna() as i32])?;
+        self.indeks.store_colors(vec![l.id], vec![gambar.warna() as i32])?;
         if !l.mime.starts_with("video/") {
-            self.indeks
-                .store_hashes(vec![l.id], vec![gambar.sidik()?])?;
+            self.indeks.store_hashes(vec![l.id], vec![gambar.sidik()?])?;
         }
         if let Some(p) = self.indeks.photo(l.id)? {
             let (w, h) = (asli.0 as i32, asli.1 as i32);

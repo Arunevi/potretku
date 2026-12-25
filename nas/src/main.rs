@@ -50,10 +50,7 @@ fn run() -> Result<(), String> {
 
 fn healthy(port: u16) -> Result<(), String> {
     let ask = || -> std::io::Result<String> {
-        let mut s = TcpStream::connect_timeout(
-            &SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
-            Duration::from_secs(3),
-        )?;
+        let mut s = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), Duration::from_secs(3))?;
         s.set_read_timeout(Some(Duration::from_secs(5)))?;
         s.write_all(b"GET /v1/hello HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
         let mut r = String::new();
@@ -76,11 +73,7 @@ fn show_code(nas: &Nas, minutes: Option<i64>) -> Result<(), String> {
         if let Ok(q) = qrcode::QrCode::new(&link) {
             let q = q.render::<qrcode::render::unicode::Dense1x2>().build();
             // Di terminal yang latarnya gelap, gambarnya dibuat hitam di atas putih supaya bisa dipindai.
-            let (on, off) = if std::io::stdout().is_terminal() {
-                ("\x1b[30;107m", "\x1b[0m")
-            } else {
-                ("", "")
-            };
+            let (on, off) = if std::io::stdout().is_terminal() { ("\x1b[30;107m", "\x1b[0m") } else { ("", "") };
             q.lines().for_each(|l| println!("{on}{l}{off}"));
         }
         println!("Pindai gambar di atas dengan kamera HP, atau buka: {link}");
@@ -93,11 +86,7 @@ fn show_code(nas: &Nas, minutes: Option<i64>) -> Result<(), String> {
 
 fn serve(cfg: Config) -> Result<(), String> {
     println!("Potretku NAS {}", env!("CARGO_PKG_VERSION"));
-    println!(
-        "Foto baru disimpan di {}, disisakan {} GB",
-        cfg.target.display(),
-        cfg.reserve >> 30
-    );
+    println!("Foto baru disimpan di {}, disisakan {} GB", cfg.target.display(), cfg.reserve >> 30);
     for (n, _) in &cfg.old {
         println!("Foto lama, hanya dibaca: {n}");
     }
@@ -112,25 +101,13 @@ fn serve(cfg: Config) -> Result<(), String> {
         show_code(&nas, None)?;
     }
     let bg = nas.clone();
-    std::thread::Builder::new()
-        .name("latar".into())
-        .spawn(move || background(&bg))
-        .map_err(|e| e.to_string())?;
+    std::thread::Builder::new().name("latar".into()).spawn(move || background(&bg)).map_err(|e| e.to_string())?;
 
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_all()
-        .build()
-        .map_err(|e| e.to_string())?;
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().map_err(|e| e.to_string())?;
     rt.block_on(async {
-        let l = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
-            .await
-            .map_err(|e| format!("Port {port} tidak bisa dipakai: {e}"))?;
+        let l = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await.map_err(|e| format!("Port {port} tidak bisa dipakai: {e}"))?;
         println!("Siap di port {port}");
-        axum::serve(l, api::router(nas))
-            .with_graceful_shutdown(stop())
-            .await
-            .map_err(|e| e.to_string())
+        axum::serve(l, api::router(nas)).with_graceful_shutdown(stop()).await.map_err(|e| e.to_string())
     })
 }
 

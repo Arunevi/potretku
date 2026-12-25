@@ -34,15 +34,7 @@ impl IntoResponse for Problem {
             code::FULL => StatusCode::INSUFFICIENT_STORAGE,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
-        (
-            status,
-            Json(ErrorBody {
-                error: self.code.into(),
-                message: self.message,
-                offset: self.offset,
-            }),
-        )
-            .into_response()
+        (status, Json(ErrorBody { error: self.code.into(), message: self.message, offset: self.offset })).into_response()
     }
 }
 
@@ -52,22 +44,13 @@ struct Paired(i64);
 impl FromRequestParts<Arc<Nas>> for Paired {
     type Rejection = Problem;
     async fn from_request_parts(parts: &mut Parts, nas: &Arc<Nas>) -> Result<Self, Problem> {
-        let key = parts
-            .headers
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "));
+        let key = parts.headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
         let known = match key {
             Some(k) => nas.device(k.trim())?,
             None => None,
         };
         nas.asked_now();
-        known.map(Paired).ok_or_else(|| {
-            problem(
-                code::UNPAIRED,
-                "Perangkat ini belum dipasangkan, atau aksesnya sudah dicabut.",
-            )
-        })
+        known.map(Paired).ok_or_else(|| problem(code::UNPAIRED, "Perangkat ini belum dipasangkan, atau aksesnya sudah dicabut."))
     }
 }
 
@@ -77,10 +60,7 @@ struct Body_<T>(T);
 impl<T: serde::de::DeserializeOwned> FromRequest<Arc<Nas>> for Body_<T> {
     type Rejection = Problem;
     async fn from_request(req: Request, s: &Arc<Nas>) -> Result<Self, Problem> {
-        Json::<T>::from_request(req, s)
-            .await
-            .map(|j| Body_(j.0))
-            .map_err(|e| problem(code::BAD_REQUEST, e.body_text()))
+        Json::<T>::from_request(req, s).await.map(|j| Body_(j.0)).map_err(|e| problem(code::BAD_REQUEST, e.body_text()))
     }
 }
 
@@ -95,37 +75,24 @@ impl FromRequestParts<Arc<Nas>> for Sha {
             sha: String,
         }
         let bad = || problem(code::BAD_REQUEST, "SHA-256 tidak sah.");
-        let Path(p) = Path::<P>::from_request_parts(parts, s)
-            .await
-            .map_err(|_| bad())?;
+        let Path(p) = Path::<P>::from_request_parts(parts, s).await.map_err(|_| bad())?;
         unhex(&p.sha).map(Sha).ok_or_else(bad)
     }
 }
 
 /// SQLite dan disk bisa menahan, jadi dikerjakan di luar utas jaringan.
-async fn work<T: Send + 'static>(
-    nas: &Arc<Nas>,
-    f: impl FnOnce(&Arc<Nas>) -> Res<T> + Send + 'static,
-) -> Res<T> {
+async fn work<T: Send + 'static>(nas: &Arc<Nas>, f: impl FnOnce(&Arc<Nas>) -> Res<T> + Send + 'static) -> Res<T> {
     let nas = nas.clone();
-    tokio::task::spawn_blocking(move || f(&nas))
-        .await
-        .unwrap_or_else(|e| {
-            eprintln!("Pekerjaan berhenti mendadak: {e}");
-            Err(problem(
-                code::INTERNAL,
-                "Layanan di NAS bermasalah. Lihat log-nya.",
-            ))
-        })
+    tokio::task::spawn_blocking(move || f(&nas)).await.unwrap_or_else(|e| {
+        eprintln!("Pekerjaan berhenti mendadak: {e}");
+        Err(problem(code::INTERNAL, "Layanan di NAS bermasalah. Lihat log-nya."))
+    })
 }
 
 pub fn router(nas: Arc<Nas>) -> Router {
     Router::new()
         .route("/", get(|| async { Html(include_str!("depan.html")) }))
-        .route(
-            "/pasang",
-            get(|| async { Html(include_str!("pasang.html")) }),
-        )
+        .route("/pasang", get(|| async { Html(include_str!("pasang.html")) }))
         .route("/v1/hello", get(hello))
         .route("/v1/pair", post(pair))
         .route("/v1/pair/codes", post(new_code))
@@ -136,12 +103,7 @@ pub fn router(nas: Arc<Nas>) -> Router {
         .route("/v1/photos", get(photos))
         .route("/v1/photos/{sha}", get(photo))
         .route("/v1/photos/{sha}/file", get(file))
-        .route(
-            "/v1/photos/{sha}/thumb/{size}",
-            get(thumb)
-                .put(put_thumb)
-                .layer(DefaultBodyLimit::max(THUMB_MAX)),
-        )
+        .route("/v1/photos/{sha}/thumb/{size}", get(thumb).put(put_thumb).layer(DefaultBodyLimit::max(THUMB_MAX)))
         .route("/v1/uploads", post(begin))
         .route("/v1/uploads/{sha}", patch(chunk).delete(cancel))
         .route("/v1/uploads/{sha}/finish", post(finish))
@@ -149,51 +111,29 @@ pub fn router(nas: Arc<Nas>) -> Router {
         .fallback(|| async { problem(code::NOT_FOUND, "Alamat ini tidak ada.") })
         .layer(axum::middleware::map_response(|mut r: Response| async {
             let h = r.headers_mut();
-            h.entry(header::CACHE_CONTROL)
-                .or_insert(HeaderValue::from_static("no-store"));
-            h.insert(
-                header::X_CONTENT_TYPE_OPTIONS,
-                HeaderValue::from_static("nosniff"),
-            );
+            h.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("no-store"));
+            h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
             r
         }))
         .with_state(nas)
 }
 
 async fn hello(State(nas): App) -> Json<Hello> {
-    Json(Hello {
-        service: SERVICE.into(),
-        protocol: PROTOCOL,
-        version: env!("CARGO_PKG_VERSION").into(),
-        name: nas.cfg.name.clone(),
-    })
+    Json(Hello { service: SERVICE.into(), protocol: PROTOCOL, version: env!("CARGO_PKG_VERSION").into(), name: nas.cfg.name.clone() })
 }
 
-async fn pair(
-    State(nas): App,
-    Body_(r): Body_<PairRequest>,
-) -> Res<Json<potretku_sync::wire::Paired>> {
+async fn pair(State(nas): App, Body_(r): Body_<PairRequest>) -> Res<Json<potretku_sync::wire::Paired>> {
     let (device_id, key) = work(&nas, move |n| n.pair(&r.code, &r.device, r.kind)).await?;
-    Ok(Json(potretku_sync::wire::Paired {
-        device_id,
-        key,
-        name: nas.cfg.name.clone(),
-        owner: 0,
-    }))
+    Ok(Json(potretku_sync::wire::Paired { device_id, key, name: nas.cfg.name.clone(), owner: 0 }))
 }
 
 async fn new_code(State(nas): App, _: Paired) -> Res<Json<PairCode>> {
     let code = work(&nas, |n| n.new_code(Some(10))).await?;
-    Ok(Json(PairCode {
-        code,
-        expires_in: 600,
-    }))
+    Ok(Json(PairCode { code, expires_in: 600 }))
 }
 
 async fn devices(State(nas): App, Paired(me): Paired) -> Res<Json<Devices>> {
-    Ok(Json(Devices {
-        devices: work(&nas, move |n| Ok(store::devices(&n.db(), me)?)).await?,
-    }))
+    Ok(Json(Devices { devices: work(&nas, move |n| Ok(store::devices(&n.db(), me)?)).await? }))
 }
 
 async fn remove_device(State(nas): App, _: Paired, Path(id): Path<i64>) -> Res<StatusCode> {
@@ -209,14 +149,9 @@ async fn status(State(nas): App, _: Paired) -> Res<Json<Status>> {
 
 async fn check(State(nas): App, _: Paired, Body_(r): Body_<CheckRequest>) -> Res<Json<CheckReply>> {
     if r.files.len() > CHECK_MAX {
-        return Err(problem(
-            code::BAD_REQUEST,
-            format!("Paling banyak {CHECK_MAX} foto sekali tanya."),
-        ));
+        return Err(problem(code::BAD_REQUEST, format!("Paling banyak {CHECK_MAX} foto sekali tanya.")));
     }
-    Ok(Json(CheckReply {
-        present: work(&nas, move |n| n.check(&r.files)).await?,
-    }))
+    Ok(Json(CheckReply { present: work(&nas, move |n| n.check(&r.files)).await? }))
 }
 
 #[derive(Deserialize)]
@@ -228,24 +163,17 @@ struct Page {
 
 async fn photos(State(nas): App, _: Paired, Query(p): Query<Page>) -> Res<Json<PhotoPage>> {
     let limit = p.limit.unwrap_or(PHOTOS_MAX).clamp(1, PHOTOS_MAX);
-    work(&nas, move |n| Ok(store::photos(&n.db(), p.after, limit)?))
-        .await
-        .map(Json)
+    work(&nas, move |n| Ok(store::photos(&n.db(), p.after, limit)?)).await.map(Json)
 }
 
 async fn photo(State(nas): App, _: Paired, Sha(sha): Sha) -> Res<Json<NasPhoto>> {
     let p = work(&nas, move |n| Ok(store::photo(&n.db(), &sha)?)).await?;
-    p.map(Json)
-        .ok_or_else(|| problem(code::NOT_FOUND, "Fotonya tidak ada di NAS."))
+    p.map(Json).ok_or_else(|| problem(code::NOT_FOUND, "Fotonya tidak ada di NAS."))
 }
 
 // --- Kiriman ---
 
-async fn begin(
-    State(nas): App,
-    Paired(me): Paired,
-    Body_(s): Body_<UploadStart>,
-) -> Res<Json<UploadState>> {
+async fn begin(State(nas): App, Paired(me): Paired, Body_(s): Body_<UploadStart>) -> Res<Json<UploadState>> {
     let sha = unhex(&s.sha256).ok_or_else(|| problem(code::BAD_REQUEST, "SHA-256 tidak sah."))?;
     let _turn = nas.upload_lock(&sha).lock_owned().await;
     work(&nas, move |n| n.begin(&sha, &s, me)).await.map(Json)
@@ -256,13 +184,7 @@ struct At {
     offset: u64,
 }
 
-async fn chunk(
-    State(nas): App,
-    _: Paired,
-    Sha(sha): Sha,
-    Query(at): Query<At>,
-    body: Body,
-) -> Res<Json<Offset>> {
+async fn chunk(State(nas): App, _: Paired, Sha(sha): Sha, Query(at): Query<At>, body: Body) -> Res<Json<Offset>> {
     let _turn = nas.upload_lock(&sha).lock_owned().await;
     let (mut file, size) = work(&nas, move |n| n.open_part(&sha, at.offset)).await?;
     let room = (size - at.offset).min(u64::from(CHUNK));
@@ -282,10 +204,7 @@ async fn chunk(
             None => (false, Some(None)),
         };
         if over {
-            return Err(problem(
-                code::BAD_REQUEST,
-                "Potongannya lebih besar dari yang boleh.",
-            ));
+            return Err(problem(code::BAD_REQUEST, "Potongannya lebih besar dari yang boleh."));
         }
         if held >= 512 << 10 || cut.is_some() {
             let list = std::mem::take(&mut wait);
@@ -303,11 +222,7 @@ async fn chunk(
         }
         match cut {
             None => {}
-            Some(None) => {
-                return Ok(Json(Offset {
-                    offset: at.offset + done,
-                }));
-            }
+            Some(None) => return Ok(Json(Offset { offset: at.offset + done })),
             // Yang sudah sampai tetap disimpan, kiriman berikutnya melanjutkan dari sana.
             Some(Some(_)) => return Err(problem(code::BAD_REQUEST, "Kiriman terputus.")),
         }
@@ -316,53 +231,30 @@ async fn chunk(
 
 async fn finish(State(nas): App, _: Paired, Sha(sha): Sha) -> Res<Json<UploadState>> {
     let _turn = nas.upload_lock(&sha).lock_owned().await;
-    work(&nas, move |n| n.finish(&sha, Duration::from_secs(10)))
-        .await
-        .map(Json)
+    work(&nas, move |n| n.finish(&sha, Duration::from_secs(10))).await.map(Json)
 }
 
 async fn cancel(State(nas): App, _: Paired, Sha(sha): Sha) -> Res<StatusCode> {
     let _turn = nas.upload_lock(&sha).lock_owned().await;
-    work(&nas, move |n| n.discard(&sha))
-        .await
-        .map(|()| StatusCode::NO_CONTENT)
+    work(&nas, move |n| n.discard(&sha)).await.map(|()| StatusCode::NO_CONTENT)
 }
 
 // --- Isi foto ---
 
-async fn file(
-    State(nas): App,
-    _: Paired,
-    Sha(sha): Sha,
-    method: Method,
-    headers: HeaderMap,
-) -> Res<Response> {
+async fn file(State(nas): App, _: Paired, Sha(sha): Sha, method: Method, headers: HeaderMap) -> Res<Response> {
     let (mut f, mime, len) = work(&nas, move |n| {
-        let (_, path) = n
-            .find(&sha)?
-            .ok_or_else(|| problem(code::NOT_FOUND, "Fotonya tidak ada di NAS."))?;
-        let mime = store::photo(&n.db(), &sha)?
-            .map(|p| p.mime)
-            .unwrap_or_default();
+        let (_, path) = n.find(&sha)?.ok_or_else(|| problem(code::NOT_FOUND, "Fotonya tidak ada di NAS."))?;
+        let mime = store::photo(&n.db(), &sha)?.map(|p| p.mime).unwrap_or_default();
         let f = std::fs::File::open(path)?;
         let len = f.metadata()?.len();
         Ok((f, mime, len))
     })
     .await?;
-    let part = headers
-        .get(header::RANGE)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| range(v, len));
+    let part = headers.get(header::RANGE).and_then(|v| v.to_str().ok()).map(|v| range(v, len));
     let (start, end, status) = match part {
         None | Some(Range::Ignore) => (0, len, StatusCode::OK),
         Some(Range::Part(a, b)) => (a, b, StatusCode::PARTIAL_CONTENT),
-        Some(Range::Outside) => {
-            return Ok((
-                StatusCode::RANGE_NOT_SATISFIABLE,
-                [(header::CONTENT_RANGE, format!("bytes */{len}"))],
-            )
-                .into_response());
-        }
+        Some(Range::Outside) => return Ok((StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{len}"))]).into_response()),
     };
     let body = if method == Method::HEAD {
         Body::empty()
@@ -373,25 +265,16 @@ async fn file(
         })
         .await?;
         use tokio::io::AsyncReadExt;
-        Body::from_stream(tokio_util::io::ReaderStream::with_capacity(
-            tokio::fs::File::from_std(f).take(end - start),
-            256 << 10,
-        ))
+        Body::from_stream(tokio_util::io::ReaderStream::with_capacity(tokio::fs::File::from_std(f).take(end - start), 256 << 10))
     };
     let mut r = (status, body).into_response();
     let h = r.headers_mut();
-    let mime = HeaderValue::from_str(&mime)
-        .ok()
-        .filter(|m| !m.is_empty())
-        .unwrap_or(HeaderValue::from_static("application/octet-stream"));
+    let mime = HeaderValue::from_str(&mime).ok().filter(|m| !m.is_empty()).unwrap_or(HeaderValue::from_static("application/octet-stream"));
     h.insert(header::CONTENT_TYPE, mime);
     h.insert(header::CONTENT_LENGTH, (end - start).into());
     h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     // Isi sebuah SHA-256 tidak pernah berubah.
-    h.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, max-age=31536000, immutable"),
-    );
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable"));
     if status == StatusCode::PARTIAL_CONTENT
         && let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{}/{len}", end - 1))
     {
@@ -410,9 +293,7 @@ enum Range {
 }
 
 fn range(v: &str, len: u64) -> Range {
-    let Some((a, b)) = v.strip_prefix("bytes=").and_then(|r| r.split_once('-')) else {
-        return Range::Ignore;
-    };
+    let Some((a, b)) = v.strip_prefix("bytes=").and_then(|r| r.split_once('-')) else { return Range::Ignore };
     let (a, b) = (a.trim(), b.trim());
     let part = match (a.parse::<u64>(), b.parse::<u64>()) {
         (Ok(a), Ok(b)) if a <= b => (a, b.saturating_add(1).min(len)),
@@ -420,11 +301,7 @@ fn range(v: &str, len: u64) -> Range {
         (Err(_), Ok(n)) if a.is_empty() && n > 0 => (len.saturating_sub(n), len),
         _ => return Range::Ignore,
     };
-    if part.0 < part.1 {
-        Range::Part(part.0, part.1)
-    } else {
-        Range::Outside
-    }
+    if part.0 < part.1 { Range::Part(part.0, part.1) } else { Range::Outside }
 }
 
 #[derive(Deserialize)]
@@ -436,98 +313,50 @@ fn thumb_size(s: &str) -> Res<&'static str> {
     match s {
         "small" => Ok("small"),
         "medium" => Ok("medium"),
-        _ => Err(problem(
-            code::NOT_FOUND,
-            "Ukuran gambarnya hanya small atau medium.",
-        )),
+        _ => Err(problem(code::NOT_FOUND, "Ukuran gambarnya hanya small atau medium.")),
     }
 }
 
-async fn thumb(
-    State(nas): App,
-    _: Paired,
-    Sha(sha): Sha,
-    Path(p): Path<ThumbPath>,
-) -> Res<Response> {
+async fn thumb(State(nas): App, _: Paired, Sha(sha): Sha, Path(p): Path<ThumbPath>) -> Res<Response> {
     let size = thumb_size(&p.size)?;
     let body = work(&nas, move |n| {
         let mut b = vec![];
         match std::fs::File::open(n.thumb_path(&sha, size)) {
             Ok(mut f) => f.read_to_end(&mut b)?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                return Err(problem(code::NOT_FOUND, "Gambar kecilnya belum dibuat."));
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(problem(code::NOT_FOUND, "Gambar kecilnya belum dibuat.")),
             Err(e) => return Err(e.into()),
         };
         Ok(b)
     })
     .await?;
     let kind = image_type(&body).unwrap_or("application/octet-stream");
-    Ok((
-        [
-            (header::CONTENT_TYPE, kind),
-            (header::CACHE_CONTROL, "private, max-age=604800"),
-        ],
-        body,
-    )
-        .into_response())
+    Ok(([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "private, max-age=604800")], body).into_response())
 }
 
-async fn put_thumb(
-    State(nas): App,
-    _: Paired,
-    Sha(sha): Sha,
-    Path(p): Path<ThumbPath>,
-    body: Bytes,
-) -> Res<StatusCode> {
+async fn put_thumb(State(nas): App, _: Paired, Sha(sha): Sha, Path(p): Path<ThumbPath>, body: Bytes) -> Res<StatusCode> {
     let size = thumb_size(&p.size)?;
-    work(&nas, move |n| n.put_thumb(&sha, size, &body))
-        .await
-        .map(|()| StatusCode::NO_CONTENT)
+    work(&nas, move |n| n.put_thumb(&sha, size, &body)).await.map(|()| StatusCode::NO_CONTENT)
 }
 
 // --- Catatan perubahan ---
 
 async fn changes(State(nas): App, _: Paired, Query(p): Query<Page>) -> Res<Json<ChangePage>> {
-    let limit = p
-        .limit
-        .unwrap_or(CHANGES_MAX as u32)
-        .clamp(1, CHANGES_MAX as u32);
-    work(&nas, move |n| Ok(store::changes(&n.db(), p.after, limit)?))
-        .await
-        .map(Json)
+    let limit = p.limit.unwrap_or(CHANGES_MAX as u32).clamp(1, CHANGES_MAX as u32);
+    work(&nas, move |n| Ok(store::changes(&n.db(), p.after, limit)?)).await.map(Json)
 }
 
-async fn put_changes(
-    State(nas): App,
-    Paired(me): Paired,
-    Body_(b): Body_<ChangeBatch>,
-) -> Res<Json<Next>> {
-    let long = |c: &ChangeIn| {
-        c.kind.is_empty() || c.kind.len() > 40 || c.key.is_empty() || c.key.len() > 200
-    };
+async fn put_changes(State(nas): App, Paired(me): Paired, Body_(b): Body_<ChangeBatch>) -> Res<Json<Next>> {
+    let long = |c: &ChangeIn| c.kind.is_empty() || c.kind.len() > 40 || c.key.is_empty() || c.key.len() > 200;
     if b.changes.len() > CHANGES_MAX || b.changes.iter().any(long) {
-        return Err(problem(
-            code::BAD_REQUEST,
-            "Catatan perubahannya terlalu banyak, atau kuncinya tidak sah.",
-        ));
+        return Err(problem(code::BAD_REQUEST, "Catatan perubahannya terlalu banyak, atau kuncinya tidak sah."));
     }
-    Ok(Json(Next {
-        next: work(&nas, move |n| {
-            Ok(store::apply_changes(&mut n.db(), me, &b.changes, now_ms())?)
-        })
-        .await?,
-    }))
+    Ok(Json(Next { next: work(&nas, move |n| Ok(store::apply_changes(&mut n.db(), me, &b.changes, now_ms())?)).await? }))
 }
 
 /// Dipakai `main` dan pengujian.
 pub fn log_space(nas: &Nas) {
     if let Ok((free, total)) = files::space(&nas.cfg.target) {
-        println!(
-            "Ruang bebas di folder tujuan: {} dari {} GB",
-            free >> 30,
-            total >> 30
-        );
+        println!("Ruang bebas di folder tujuan: {} dari {} GB", free >> 30, total >> 30);
     }
 }
 

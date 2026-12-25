@@ -48,15 +48,7 @@ pub fn build(points: &[Point]) -> Tree {
         .iter()
         .map(|p| {
             let (x, y) = project(p.lat, p.lon);
-            Node {
-                x,
-                y,
-                count: 1,
-                cover: p.id,
-                parent: 0,
-                start: 0,
-                children: vec![],
-            }
+            Node { x, y, count: 1, cover: p.id, parent: 0, start: 0, children: vec![] }
         })
         .collect();
     let mut rank: Vec<u32> = (0..points.len() as u32).collect();
@@ -127,22 +119,9 @@ fn merge(nodes: &mut [Node], rank: &[u32], r: f64) -> (Vec<Node>, Vec<u32>) {
         }
         let parent = out.len() as u32;
         let count: u32 = kids.iter().map(|&k| nodes[k as usize].count).sum();
-        let w = |f: fn(&Node) -> f64| {
-            kids.iter()
-                .map(|&k| f(&nodes[k as usize]) * f64::from(nodes[k as usize].count))
-                .sum::<f64>()
-                / f64::from(count)
-        };
+        let w = |f: fn(&Node) -> f64| kids.iter().map(|&k| f(&nodes[k as usize]) * f64::from(nodes[k as usize].count)).sum::<f64>() / f64::from(count);
         let newest = *kids.iter().min_by_key(|&&k| rank[k as usize]).unwrap();
-        out.push(Node {
-            x: w(|n| n.x),
-            y: w(|n| n.y),
-            count,
-            cover: nodes[newest as usize].cover,
-            parent: 0,
-            start: 0,
-            children: kids.clone(),
-        });
+        out.push(Node { x: w(|n| n.x), y: w(|n| n.y), count, cover: nodes[newest as usize].cover, parent: 0, start: 0, children: kids.clone() });
         out_rank.push(rank[newest as usize]);
         for k in kids {
             nodes[k as usize].parent = parent;
@@ -187,11 +166,7 @@ mod tests {
             .map(|i| {
                 let k = (i * 2654435761) % 1000;
                 let (la, lo) = [(-6.2, 106.8), (-6.9, 107.6), (35.6, 139.7), (-8.7, 115.2)][i % 4];
-                Point {
-                    id: i as i64 + 1,
-                    lat: la + k as f64 / 9000.0,
-                    lon: lo + ((k * 7) % 1000) as f64 / 9000.0,
-                }
+                Point { id: i as i64 + 1, lat: la + k as f64 / 9000.0, lon: lo + ((k * 7) % 1000) as f64 / 9000.0 }
             })
             .collect()
     }

@@ -30,9 +30,7 @@ pub enum CoreError {
 
 impl From<rusqlite::Error> for CoreError {
     fn from(e: rusqlite::Error) -> Self {
-        CoreError::Database {
-            reason: e.to_string(),
-        }
+        CoreError::Database { reason: e.to_string() }
     }
 }
 

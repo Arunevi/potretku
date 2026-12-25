@@ -10,8 +10,8 @@ use potretku_sync::client::{self, Fault, Nas};
 use potretku_sync::wire::{DeviceKind, FileKey, UploadStart, code};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::Result;
 use crate::library::{PRESENT, PhotoIndex, lock};
+use crate::Result;
 
 /// Dibuat terpisah dari nomor versi indeks, supaya tidak berebut dengan bagian lain.
 pub(crate) const SCHEMA: &str = "
@@ -159,10 +159,7 @@ pub enum SyncError {
 impl From<Fault> for SyncError {
     fn from(f: Fault) -> Self {
         let text = match f {
-            Fault::Offline(_) => {
-                "NAS tidak terjangkau. Pastikan Tailscale menyala di HP ini dan alamatnya benar."
-                    .into()
-            }
+            Fault::Offline(_) => "NAS tidak terjangkau. Pastikan Tailscale menyala di HP ini dan alamatnya benar.".into(),
             Fault::Refused { message, .. } => message,
             other => format!("{other}."),
         };
@@ -172,9 +169,7 @@ impl From<Fault> for SyncError {
 
 impl From<crate::CoreError> for SyncError {
     fn from(e: crate::CoreError) -> Self {
-        SyncError::Shown {
-            text: e.to_string(),
-        }
+        SyncError::Shown { text: e.to_string() }
     }
 }
 
@@ -192,10 +187,7 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 struct Turn;
 impl Turn {
     fn take() -> Option<Self> {
-        RUNNING
-            .compare_exchange(false, true, SeqCst, SeqCst)
-            .is_ok()
-            .then_some(Turn)
+        RUNNING.compare_exchange(false, true, SeqCst, SeqCst).is_ok().then_some(Turn)
     }
 }
 impl Drop for Turn {
@@ -205,15 +197,11 @@ impl Drop for Turn {
 }
 
 fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64)
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
 fn setting(c: &Connection, key: &str) -> Result<Option<String>> {
-    Ok(c.prepare_cached("SELECT value FROM setting WHERE key = ?")?
-        .query_row([key], |r| r.get(0))
-        .optional()?)
+    Ok(c.prepare_cached("SELECT value FROM setting WHERE key = ?")?.query_row([key], |r| r.get(0)).optional()?)
 }
 
 fn number(c: &Connection, key: &str) -> Result<i64> {
@@ -222,14 +210,8 @@ fn number(c: &Connection, key: &str) -> Result<i64> {
 
 /// Foto yang ikut dikirim: tidak di sampah, tidak terkunci, dan foldernya tidak dimatikan.
 fn wanted(c: &Connection) -> Result<String> {
-    let videos = if setting(c, VIDEOS)?.as_deref() == Some("0") {
-        " AND p.video = 0"
-    } else {
-        ""
-    };
-    Ok(format!(
-        "{PRESENT}{videos} AND p.media_id IS NOT NULL AND p.bucket_id NOT IN (SELECT bucket_id FROM sync_skip)"
-    ))
+    let videos = if setting(c, VIDEOS)?.as_deref() == Some("0") { " AND p.video = 0" } else { "" };
+    Ok(format!("{PRESENT}{videos} AND p.media_id IS NOT NULL AND p.bucket_id NOT IN (SELECT bucket_id FROM sync_skip)"))
 }
 
 /// Syarat SQL untuk foto yang belum aman di NAS. Selalu salah selama sync belum dimulai.
@@ -237,10 +219,7 @@ pub(crate) fn waiting(c: &Connection) -> Result<String> {
     if setting(c, STARTED)?.as_deref() != Some("1") {
         return Ok("0".into());
     }
-    Ok(format!(
-        "({} AND NOT EXISTS(SELECT 1 FROM sync_item s WHERE {FRESH} AND s.safe = 1))",
-        wanted(c)?
-    ))
+    Ok(format!("({} AND NOT EXISTS(SELECT 1 FROM sync_item s WHERE {FRESH} AND s.safe = 1))", wanted(c)?))
 }
 
 struct Item {
@@ -263,18 +242,14 @@ struct Item {
 impl PhotoIndex {
     fn nas(&self) -> Result<Option<Result<Nas, Fault>>> {
         let c = lock(&self.reader);
-        let (Some(a), Some(k)) = (setting(&c, ADDRESS)?, setting(&c, KEY)?) else {
-            return Ok(None);
-        };
+        let (Some(a), Some(k)) = (setting(&c, ADDRESS)?, setting(&c, KEY)?) else { return Ok(None) };
         Ok(Some(Nas::new(&a, Some(&k))))
     }
 
     fn paired(&self) -> std::result::Result<Nas, SyncError> {
         match self.nas()? {
             Some(n) => Ok(n?),
-            None => Err(SyncError::Shown {
-                text: "HP ini belum dipasangkan ke NAS.".into(),
-            }),
+            None => Err(SyncError::Shown { text: "HP ini belum dipasangkan ke NAS.".into() }),
         }
     }
 
@@ -394,25 +369,11 @@ impl PhotoIndex {
             known.push(i);
         }
         known.sort_by_key(|i| std::cmp::Reverse((i.taken, i.id)));
-        let Some(first) = known.first() else {
-            return Ok(true);
-        };
+        let Some(first) = known.first() else { return Ok(true) };
         pace.on(first, SyncStep::Asking, first.bytes);
         pace.go(0);
-        let keys: Vec<FileKey> = known
-            .iter()
-            .filter_map(|i| {
-                Some(FileKey {
-                    sha256: i.sha.clone()?,
-                    size: i.bytes,
-                })
-            })
-            .collect();
-        let there: std::collections::HashMap<String, String> = nas
-            .check(&keys)?
-            .into_iter()
-            .map(|p| (p.sha256, p.path))
-            .collect();
+        let keys: Vec<FileKey> = known.iter().filter_map(|i| Some(FileKey { sha256: i.sha.clone()?, size: i.bytes })).collect();
+        let there: std::collections::HashMap<String, String> = nas.check(&keys)?.into_iter().map(|p| (p.sha256, p.path)).collect();
         let mut fresh = false;
         for i in &known {
             if let Some(path) = i.sha.as_ref().and_then(|s| there.get(s)) {
@@ -423,10 +384,7 @@ impl PhotoIndex {
         if fresh {
             host.changed();
         }
-        for i in known
-            .iter()
-            .filter(|i| i.sha.as_ref().is_some_and(|s| !there.contains_key(s)))
-        {
+        for i in known.iter().filter(|i| i.sha.as_ref().is_some_and(|s| !there.contains_key(s))) {
             if host.stop() {
                 return Err(Halt::End(SyncEnd::Stopped));
             }
@@ -435,14 +393,7 @@ impl PhotoIndex {
         Ok(true)
     }
 
-    fn send_one(
-        &self,
-        nas: &Nas,
-        host: &dyn SyncHost,
-        pace: &mut Pace,
-        i: &Item,
-        file: Option<File>,
-    ) -> std::result::Result<(), Halt> {
+    fn send_one(&self, nas: &Nas, host: &dyn SyncHost, pace: &mut Pace, i: &Item, file: Option<File>) -> std::result::Result<(), Halt> {
         let Some(mut f) = file.or_else(|| open(host, i)) else {
             self.put_off(i, "Filenya tidak bisa dibuka")?;
             return Ok(());
@@ -470,9 +421,7 @@ impl PhotoIndex {
             // Filenya berubah atau hilang sejak dihitung. Dihitung ulang nanti.
             Err(Fault::File(_)) => Ok(self.put_off(i, "Filenya tidak bisa dibaca")?),
             Err(e) if e.is(code::MISMATCH) => Ok(self.put_off(i, "Filenya berubah saat dikirim")?),
-            Err(e) if e.is(code::BAD_REQUEST) || e.is(code::INTERNAL) || e.is(code::NOT_FOUND) => {
-                Ok(self.put_off(i, &e.to_string())?)
-            }
+            Err(e) if e.is(code::BAD_REQUEST) || e.is(code::INTERNAL) || e.is(code::NOT_FOUND) => Ok(self.put_off(i, &e.to_string())?),
             Err(e) => Err(e.into()),
         }
     }
@@ -481,18 +430,8 @@ impl PhotoIndex {
     fn recheck(&self, nas: &Nas, host: &dyn SyncHost) -> std::result::Result<u32, Halt> {
         let all: Vec<(i64, FileKey)> = {
             let c = lock(&self.reader);
-            let mut s = c.prepare(
-                "SELECT photo_id, sha, bytes FROM sync_item WHERE safe = 1 AND sha IS NOT NULL",
-            )?;
-            let v = s.query_map([], |r| {
-                Ok((
-                    r.get(0)?,
-                    FileKey {
-                        sha256: r.get(1)?,
-                        size: r.get::<_, i64>(2)? as u64,
-                    },
-                ))
-            })?;
+            let mut s = c.prepare("SELECT photo_id, sha, bytes FROM sync_item WHERE safe = 1 AND sha IS NOT NULL")?;
+            let v = s.query_map([], |r| Ok((r.get(0)?, FileKey { sha256: r.get(1)?, size: r.get::<_, i64>(2)? as u64 })))?;
             v.collect::<rusqlite::Result<_>>()?
         };
         let mut lost = 0;
@@ -501,13 +440,9 @@ impl PhotoIndex {
                 return Err(Halt::End(SyncEnd::Stopped));
             }
             let keys: Vec<_> = part.iter().map(|p| p.1.clone()).collect();
-            let there: std::collections::HashSet<_> =
-                nas.check(&keys)?.into_iter().map(|p| p.sha256).collect();
+            let there: std::collections::HashSet<_> = nas.check(&keys)?.into_iter().map(|p| p.sha256).collect();
             for (id, _) in part.iter().filter(|p| !there.contains(&p.1.sha256)) {
-                lock(&self.writer).execute(
-                    "UPDATE sync_item SET safe = 0, path = NULL WHERE photo_id = ?",
-                    [id],
-                )?;
+                lock(&self.writer).execute("UPDATE sync_item SET safe = 0, path = NULL WHERE photo_id = ?", [id])?;
                 lost += 1;
             }
         }
@@ -562,10 +497,7 @@ fn open(host: &dyn SyncHost, i: &Item) -> Option<File> {
 /// Ukuran dan waktu ubah file saat ini.
 fn stamp(f: &File) -> (u64, i64) {
     f.metadata().map_or((0, 0), |m| {
-        let t = m
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok());
+        let t = m.modified().ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok());
         (m.len(), t.map_or(0, |d| d.as_secs() as i64))
     })
 }
@@ -581,30 +513,12 @@ struct Pace<'a> {
 
 impl<'a> Pace<'a> {
     fn new(host: &'a dyn SyncHost) -> Self {
-        let now = SyncProgress {
-            photo_id: 0,
-            name: String::new(),
-            step: SyncStep::Hashing,
-            done: 0,
-            size: 0,
-            speed: 0,
-        };
-        Self {
-            host,
-            now,
-            told: None,
-            mark: (Instant::now(), 0),
-            speed: 0.0,
-        }
+        let now = SyncProgress { photo_id: 0, name: String::new(), step: SyncStep::Hashing, done: 0, size: 0, speed: 0 };
+        Self { host, now, told: None, mark: (Instant::now(), 0), speed: 0.0 }
     }
 
     fn on(&mut self, i: &Item, step: SyncStep, size: u64) {
-        (
-            self.now.photo_id,
-            self.now.step,
-            self.now.size,
-            self.now.done,
-        ) = (i.id, step, size, 0);
+        (self.now.photo_id, self.now.step, self.now.size, self.now.done) = (i.id, step, size, 0);
         self.now.name.clone_from(&i.name);
         self.told = None;
         self.mark = (Instant::now(), u64::MAX);
@@ -612,9 +526,7 @@ impl<'a> Pace<'a> {
 
     /// Salah kalau harus berhenti.
     fn go(&mut self, done: u64) -> bool {
-        let soon = self
-            .told
-            .is_some_and(|t| t.elapsed() < Duration::from_millis(150));
+        let soon = self.told.is_some_and(|t| t.elapsed() < Duration::from_millis(150));
         if soon && done != self.now.size && done.saturating_sub(self.now.done) < 4 << 20 {
             return !self.host.stop();
         }
@@ -630,11 +542,7 @@ impl<'a> Pace<'a> {
             let t = self.mark.0.elapsed().as_secs_f64();
             if t > 0.4 {
                 let v = done.saturating_sub(self.mark.1) as f64 / t;
-                self.speed = if self.speed == 0.0 {
-                    v
-                } else {
-                    self.speed * 0.7 + v * 0.3
-                };
+                self.speed = if self.speed == 0.0 { v } else { self.speed * 0.7 + v * 0.3 };
                 self.mark = (Instant::now(), done);
             }
         }
@@ -647,22 +555,12 @@ impl<'a> Pace<'a> {
 #[uniffi::export]
 impl PhotoIndex {
     /// Memasangkan HP ini. `address` boleh berupa tautan dari kode QR, dan `code` boleh kosong kalau begitu.
-    pub fn sync_pair(
-        &self,
-        address: String,
-        code: String,
-        device: String,
-    ) -> std::result::Result<String, SyncError> {
+    pub fn sync_pair(&self, address: String, code: String, device: String) -> std::result::Result<String, SyncError> {
         let (address, code) = client::read_link(&address).unwrap_or((address, code));
         let nas = Nas::new(&address, None)?;
         let p = nas.pair(&code, &device, DeviceKind::Phone)?;
         // NAS yang lain berarti semuanya perlu ditanyakan lagi.
-        lock(&self.writer)
-            .execute(
-                "UPDATE sync_item SET safe = 0, path = NULL, tries = 0, next_try = 0",
-                [],
-            )
-            .map_err(crate::CoreError::from)?;
+        lock(&self.writer).execute("UPDATE sync_item SET safe = 0, path = NULL, tries = 0, next_try = 0", []).map_err(crate::CoreError::from)?;
         self.put(NAME, &p.name)?;
         self.put(ADDRESS, nas.address())?;
         self.put(KEY, &p.key)?;
@@ -681,23 +579,15 @@ impl PhotoIndex {
             let _ = nas.remove_device(me.id);
         }
         let c = lock(&self.writer);
-        c.execute(
-            "DELETE FROM setting WHERE key IN (?,?,?,?,?,?)",
-            [ADDRESS, KEY, NAME, STARTED, LAST_DONE, LAST_CHECK],
-        )?;
-        c.execute(
-            "UPDATE sync_item SET safe = 0, path = NULL, tries = 0, next_try = 0",
-            [],
-        )?;
+        c.execute("DELETE FROM setting WHERE key IN (?,?,?,?,?,?)", [ADDRESS, KEY, NAME, STARTED, LAST_DONE, LAST_CHECK])?;
+        c.execute("UPDATE sync_item SET safe = 0, path = NULL, tries = 0, next_try = 0", [])?;
         Ok(())
     }
 
     /// Mengirim sampai antreannya habis atau diminta berhenti. Menunggu lama, jadi jangan di utas tampilan.
     /// `check` meminta semua foto yang sudah aman dicocokkan lagi. Tanpa itu, dicocokkan sendiri sehari sekali.
     pub fn sync_run(&self, host: Box<dyn SyncHost>, check: bool) -> Result<SyncEnd> {
-        let Some(_turn) = Turn::take() else {
-            return Ok(SyncEnd::Busy);
-        };
+        let Some(_turn) = Turn::take() else { return Ok(SyncEnd::Busy) };
         if !self.sync_state()?.started {
             return Ok(SyncEnd::Off);
         }
@@ -742,9 +632,8 @@ impl PhotoIndex {
                  FROM photo p LEFT JOIN sync_item s ON {FRESH} WHERE {}",
                 wanted(&c)?
             );
-            (s.total, s.safe, s.queued_bytes, s.troubled) = c
-                .prepare_cached(&sql)?
-                .query_row([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+            (s.total, s.safe, s.queued_bytes, s.troubled) =
+                c.prepare_cached(&sql)?.query_row([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
             s.queued = s.total - s.safe;
         }
         Ok(s)
@@ -769,10 +658,7 @@ impl PhotoIndex {
 
     /// Foto yang gagal dan menunggu dicoba lagi.
     pub fn sync_troubled(&self, limit: u32) -> Result<Vec<SyncEntry>> {
-        self.entries(
-            "s.safe = 0 AND s.problem IS NOT NULL ORDER BY p.taken DESC",
-            limit,
-        )
+        self.entries("s.safe = 0 AND s.problem IS NOT NULL ORDER BY p.taken DESC", limit)
     }
 
     /// `None` kalau foto ini tidak ikut dikirim atau HP belum dipasangkan. Kosong kalau masih di antrean, selain itu letaknya di NAS.
@@ -781,23 +667,15 @@ impl PhotoIndex {
         if setting(&c, KEY)?.is_none() {
             return Ok(None);
         }
-        let sql = format!(
-            "SELECT IIF(s.safe = 1, s.path, '') FROM photo p LEFT JOIN sync_item s ON {FRESH} WHERE p.id = ? AND ((s.safe = 1) OR ({}))",
-            wanted(&c)?
-        );
-        let r: Option<Option<String>> = c
-            .prepare_cached(&sql)?
-            .query_row([photo_id], |r| r.get(0))
-            .optional()?;
+        let sql = format!("SELECT IIF(s.safe = 1, s.path, '') FROM photo p LEFT JOIN sync_item s ON {FRESH} WHERE p.id = ? AND ((s.safe = 1) OR ({}))", wanted(&c)?);
+        let r: Option<Option<String>> = c.prepare_cached(&sql)?.query_row([photo_id], |r| r.get(0)).optional()?;
         Ok(r.map(Option::unwrap_or_default))
     }
 
     /// Berapa dari `ids` yang salinannya sudah aman di NAS.
     pub fn sync_safe_count(&self, ids: Vec<i64>) -> Result<u32> {
         let c = lock(&self.reader);
-        let mut s = c.prepare_cached(&format!(
-            "SELECT 1 FROM photo p JOIN sync_item s ON {FRESH} WHERE p.id = ? AND s.safe = 1"
-        ))?;
+        let mut s = c.prepare_cached(&format!("SELECT 1 FROM photo p JOIN sync_item s ON {FRESH} WHERE p.id = ? AND s.safe = 1"))?;
         let mut n = 0;
         for id in ids {
             n += u32::from(s.exists([id])?);
@@ -815,23 +693,12 @@ impl PhotoIndex {
         let all = self.folders()?;
         Ok(all
             .into_iter()
-            .map(|f| SyncFolder {
-                on: !off.contains(&f.bucket_id),
-                bucket_id: f.bucket_id,
-                name: f.name,
-                path: f.path,
-                count: f.count,
-                cover: f.cover,
-            })
+            .map(|f| SyncFolder { on: !off.contains(&f.bucket_id), bucket_id: f.bucket_id, name: f.name, path: f.path, count: f.count, cover: f.cover })
             .collect())
     }
 
     pub fn set_sync_folder(&self, bucket_id: i64, on: bool) -> Result<()> {
-        let sql = if on {
-            "DELETE FROM sync_skip WHERE bucket_id = ?"
-        } else {
-            "INSERT OR IGNORE INTO sync_skip VALUES(?)"
-        };
+        let sql = if on { "DELETE FROM sync_skip WHERE bucket_id = ?" } else { "INSERT OR IGNORE INTO sync_skip VALUES(?)" };
         lock(&self.writer).execute(sql, [bucket_id])?;
         Ok(())
     }
@@ -856,15 +723,7 @@ impl PhotoIndex {
 
     pub fn nas_devices(&self) -> std::result::Result<Vec<NasDevice>, SyncError> {
         let v = self.paired()?.devices()?;
-        Ok(v.into_iter()
-            .map(|d| NasDevice {
-                id: d.id,
-                name: d.name,
-                computer: d.kind == DeviceKind::Computer,
-                seen: d.seen,
-                this: d.this,
-            })
-            .collect())
+        Ok(v.into_iter().map(|d| NasDevice { id: d.id, name: d.name, computer: d.kind == DeviceKind::Computer, seen: d.seen, this: d.this }).collect())
     }
 
     pub fn nas_remove_device(&self, id: i64) -> std::result::Result<(), SyncError> {
@@ -875,11 +734,7 @@ impl PhotoIndex {
     pub fn nas_new_code(&self) -> std::result::Result<NasCode, SyncError> {
         let nas = self.paired()?;
         let c = nas.new_code()?;
-        Ok(NasCode {
-            link: format!("{}/pasang#{}", nas.address(), c.code),
-            code: c.code,
-            expires_in: c.expires_in,
-        })
+        Ok(NasCode { link: format!("{}/pasang#{}", nas.address(), c.code), code: c.code, expires_in: c.expires_in })
     }
 }
 
@@ -890,14 +745,7 @@ impl PhotoIndex {
             "SELECT p.id, p.name, COALESCE(s.path, ''), s.at, p.size, s.problem FROM photo p JOIN sync_item s ON {FRESH} WHERE p.gone = 0 AND {filter} LIMIT ?"
         ))?;
         let v = s.query_map([limit], |r| {
-            Ok(SyncEntry {
-                photo_id: r.get(0)?,
-                name: r.get(1)?,
-                path: r.get(2)?,
-                at: r.get(3)?,
-                size: r.get(4)?,
-                problem: r.get(5)?,
-            })
+            Ok(SyncEntry { photo_id: r.get(0)?, name: r.get(1)?, path: r.get(2)?, at: r.get(3)?, size: r.get(4)?, problem: r.get(5)? })
         })?;
         Ok(v.collect::<rusqlite::Result<_>>()?)
     }

@@ -53,13 +53,7 @@ fn index() -> &'static Index {
         for i in 1..cells.len() {
             cells[i] += cells[i - 1];
         }
-        Index {
-            n,
-            admins,
-            countries,
-            text,
-            cells,
-        }
+        Index { n, admins, countries, text, cells }
     })
 }
 
@@ -130,10 +124,7 @@ pub fn find(query: &str, limit: usize) -> Vec<Place> {
         })
         .collect();
     hit.sort_by_key(|h| std::cmp::Reverse((h.0, h.1)));
-    hit.into_iter()
-        .take(limit)
-        .map(|h| place(ix, h.2))
-        .collect()
+    hit.into_iter().take(limit).map(|h| place(ix, h.2)).collect()
 }
 
 fn place(ix: &Index, i: usize) -> Place {

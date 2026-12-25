@@ -24,11 +24,7 @@ pub fn civil_from_days(z: i64) -> (i64, u32, u32) {
 }
 
 pub fn days_in_month(y: i64, m: u32) -> u32 {
-    let next = if m == 12 {
-        days_from_civil(y + 1, 1, 1)
-    } else {
-        days_from_civil(y, m + 1, 1)
-    };
+    let next = if m == 12 { days_from_civil(y + 1, 1, 1) } else { days_from_civil(y, m + 1, 1) };
     (next - days_from_civil(y, m, 1)) as u32
 }
 
@@ -56,37 +52,21 @@ pub fn from_file_name(name: &str) -> Option<i64> {
     let num = |s: &str| s.parse::<i64>().unwrap_or(-1);
     let clock = |rest: &[(usize, &str)]| -> i64 {
         let digits: String = rest.iter().take(3).map(|r| r.1).collect();
-        if digits.len() < 6
-            || !rest
-                .first()
-                .is_some_and(|r| r.1.len() == 2 || r.1.len() >= 6)
-        {
+        if digits.len() < 6 || !rest.first().is_some_and(|r| r.1.len() == 2 || r.1.len() >= 6) {
             return 12 * 3600;
         }
         let (h, m, s) = (num(&digits[0..2]), num(&digits[2..4]), num(&digits[4..6]));
-        if h < 24 && m < 60 && s < 60 {
-            h * 3600 + m * 60 + s
-        } else {
-            12 * 3600
-        }
+        if h < 24 && m < 60 && s < 60 { h * 3600 + m * 60 + s } else { 12 * 3600 }
     };
     for (k, (_, r)) in runs.iter().enumerate() {
         if r.len() == 8 || r.len() == 14 {
             let (y, m, d) = (num(&r[0..4]), num(&r[4..6]) as u32, num(&r[6..8]) as u32);
             if valid(y, m, d) {
-                let t = if r.len() == 14 {
-                    clock(&[(0, &r[8..14])])
-                } else {
-                    clock(&runs[k + 1..])
-                };
+                let t = if r.len() == 14 { clock(&[(0, &r[8..14])]) } else { clock(&runs[k + 1..]) };
                 return Some(days_from_civil(y, m, d) * 86_400 + t);
             }
         }
-        if r.len() == 4
-            && k + 2 < runs.len()
-            && runs[k + 1].1.len() == 2
-            && runs[k + 2].1.len() == 2
-        {
+        if r.len() == 4 && k + 2 < runs.len() && runs[k + 1].1.len() == 2 && runs[k + 2].1.len() == 2 {
             let (y, m, d) = (num(r), num(runs[k + 1].1) as u32, num(runs[k + 2].1) as u32);
             if valid(y, m, d) {
                 return Some(days_from_civil(y, m, d) * 86_400 + clock(&runs[k + 3..]));
@@ -113,29 +93,12 @@ mod tests {
 
     #[test]
     fn nama_file() {
-        let at = |y, m, d, h: i64, i: i64, s: i64| {
-            Some(days_from_civil(y, m, d) * 86_400 + h * 3600 + i * 60 + s)
-        };
-        assert_eq!(
-            from_file_name("IMG_20220817_101530.jpg"),
-            at(2022, 8, 17, 10, 15, 30)
-        );
-        assert_eq!(
-            from_file_name("IMG_20220817_101530123_HDR.jpg"),
-            at(2022, 8, 17, 10, 15, 30)
-        );
-        assert_eq!(
-            from_file_name("IMG-20220817-WA0001.jpg"),
-            at(2022, 8, 17, 12, 0, 0)
-        );
-        assert_eq!(
-            from_file_name("Screenshot_2022-08-17-10-15-30-123_com.app.png"),
-            at(2022, 8, 17, 10, 15, 30)
-        );
-        assert_eq!(
-            from_file_name("VID20220817101530.mp4"),
-            at(2022, 8, 17, 10, 15, 30)
-        );
+        let at = |y, m, d, h: i64, i: i64, s: i64| Some(days_from_civil(y, m, d) * 86_400 + h * 3600 + i * 60 + s);
+        assert_eq!(from_file_name("IMG_20220817_101530.jpg"), at(2022, 8, 17, 10, 15, 30));
+        assert_eq!(from_file_name("IMG_20220817_101530123_HDR.jpg"), at(2022, 8, 17, 10, 15, 30));
+        assert_eq!(from_file_name("IMG-20220817-WA0001.jpg"), at(2022, 8, 17, 12, 0, 0));
+        assert_eq!(from_file_name("Screenshot_2022-08-17-10-15-30-123_com.app.png"), at(2022, 8, 17, 10, 15, 30));
+        assert_eq!(from_file_name("VID20220817101530.mp4"), at(2022, 8, 17, 10, 15, 30));
         assert_eq!(from_file_name("1660706130000.jpg"), None);
         assert_eq!(from_file_name("liburan.jpg"), None);
         assert_eq!(from_file_name("IMG_20221399.jpg"), None);

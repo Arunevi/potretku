@@ -13,10 +13,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use include_dir::{Dir, include_dir};
 use potretku_mesin::{Galat, Hasil, Luar, Mesin, layanan};
 use serde_json::{Value, json};
-use tauri::{
-    AppHandle, DragDropEvent, Manager, RunEvent, Theme, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent, webview::PageLoadEvent,
-};
+use tauri::{AppHandle, DragDropEvent, Manager, RunEvent, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, webview::PageLoadEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::StateFlags;
@@ -30,22 +27,10 @@ macro_rules! android {
 }
 static BERBAGI: [(&str, &[u8]); 5] = [
     ("peta.bin", android!("ui/src/main/assets/peta.bin")),
-    (
-        "jakarta_500.ttf",
-        android!("app/src/main/res/font/jakarta_500.ttf"),
-    ),
-    (
-        "jakarta_600.ttf",
-        android!("app/src/main/res/font/jakarta_600.ttf"),
-    ),
-    (
-        "jakarta_700.ttf",
-        android!("app/src/main/res/font/jakarta_700.ttf"),
-    ),
-    (
-        "jakarta_800.ttf",
-        android!("app/src/main/res/font/jakarta_800.ttf"),
-    ),
+    ("jakarta_500.ttf", android!("app/src/main/res/font/jakarta_500.ttf")),
+    ("jakarta_600.ttf", android!("app/src/main/res/font/jakarta_600.ttf")),
+    ("jakarta_700.ttf", android!("app/src/main/res/font/jakarta_700.ttf")),
+    ("jakarta_800.ttf", android!("app/src/main/res/font/jakarta_800.ttf")),
 ];
 
 /// Terpasang selama foto kita sendiri yang diseret, supaya tidak dikira folder baru.
@@ -59,10 +44,7 @@ pub(crate) struct Pusat {
 
 impl Pusat {
     fn mesin(&self) -> Hasil<Arc<Mesin>> {
-        self.mesin
-            .get()
-            .and_then(Weak::upgrade)
-            .ok_or_else(|| Galat("Potretku sedang ditutup.".into()))
+        self.mesin.get().and_then(Weak::upgrade).ok_or_else(|| Galat("Potretku sedang ditutup.".into()))
     }
 
     fn matikan(&self) {
@@ -72,9 +54,7 @@ impl Pusat {
     }
 
     fn jendela(&self) -> Hasil<WebviewWindow> {
-        self.app
-            .get_webview_window("utama")
-            .ok_or_else(|| Galat("Jendelanya sudah ditutup.".into()))
+        self.app.get_webview_window("utama").ok_or_else(|| Galat("Jendelanya sudah ditutup.".into()))
     }
 
     fn berkas(&self, v: &Value) -> Hasil<Vec<PathBuf>> {
@@ -87,10 +67,7 @@ impl Pusat {
     fn seret(&self, v: &Value) -> Hasil<()> {
         let (berkas, ids) = (self.berkas(v)?, nomor(v));
         // Tanpa gambar pun tetap bisa diseret.
-        let gambar = ids
-            .first()
-            .and_then(|id| self.mesin().ok()?.gambar_seret(*id).ok())
-            .unwrap_or_else(|| include_bytes!("../icons/icon.png").to_vec());
+        let gambar = ids.first().and_then(|id| self.mesin().ok()?.gambar_seret(*id).ok()).unwrap_or_else(|| include_bytes!("../icons/icon.png").to_vec());
         let j = self.jendela()?;
         SEDANG_SERET.store(true, Relaxed);
         self.app
@@ -98,13 +75,7 @@ impl Pusat {
                 #[cfg(target_os = "linux")]
                 let Ok(j) = j.gtk_window() else { return };
                 let selesai = |_, _| SEDANG_SERET.store(false, Relaxed);
-                if let Err(e) = drag::start_drag(
-                    &j,
-                    drag::DragItem::Files(berkas),
-                    drag::Image::Raw(gambar),
-                    selesai,
-                    drag::Options::default(),
-                ) {
+                if let Err(e) = drag::start_drag(&j, drag::DragItem::Files(berkas), drag::Image::Raw(gambar), selesai, drag::Options::default()) {
                     SEDANG_SERET.store(false, Relaxed);
                     eprintln!("seret: {e}");
                 }
@@ -114,51 +85,21 @@ impl Pusat {
 
     fn jalankan(self: &Arc<Self>, nama: &str, v: &Value) -> Option<Hasil<Value>> {
         let r = match nama {
-            "versi" => Ok(
-                json!({"versi": self.app.package_info().version.to_string(), "sistem": std::env::consts::OS}),
-            ),
-            "folder_lazim" => Ok(self
-                .app
-                .path()
-                .picture_dir()
-                .into_iter()
-                .filter(|p| p.is_dir())
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect()),
+            "versi" => Ok(json!({"versi": self.app.package_info().version.to_string(), "sistem": std::env::consts::OS})),
+            "folder_lazim" => Ok(self.app.path().picture_dir().into_iter().filter(|p| p.is_dir()).map(|p| p.to_string_lossy().into_owned()).collect()),
             "pilih_folder" => self.jendela().map(|j| {
-                let d = self
-                    .app
-                    .dialog()
-                    .file()
-                    .set_parent(&j)
-                    .set_title(v["judul"].as_str().unwrap_or("Pilih folder"));
-                d.blocking_pick_folder()
-                    .and_then(|p| p.into_path().ok())
-                    .map_or(Value::Null, |p| json!(p.to_string_lossy()))
+                let d = self.app.dialog().file().set_parent(&j).set_title(v["judul"].as_str().unwrap_or("Pilih folder"));
+                d.blocking_pick_folder().and_then(|p| p.into_path().ok()).map_or(Value::Null, |p| json!(p.to_string_lossy()))
             }),
             "seret" => self.seret(v).map(|_| Value::Null),
-            "tunjukkan" => self
-                .berkas(v)
-                .and_then(|b| self.app.opener().reveal_items_in_dir(b).map_err(galat))
-                .map(|_| Value::Null),
+            "tunjukkan" => self.berkas(v).and_then(|b| self.app.opener().reveal_items_in_dir(b).map_err(galat)).map(|_| Value::Null),
             "buka" => self
                 .berkas(v)
-                .and_then(|b| {
-                    b.into_iter().try_for_each(|p| {
-                        self.app
-                            .opener()
-                            .open_path(p.to_string_lossy(), None::<&str>)
-                            .map_err(galat)
-                    })
-                })
+                .and_then(|b| b.into_iter().try_for_each(|p| self.app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(galat)))
                 .map(|_| Value::Null),
             "salin_gambar" => self
                 .berkas(v)
-                .and_then(|b| {
-                    arboard::Clipboard::new()
-                        .and_then(|mut c| c.set().file_list(&b))
-                        .map_err(|_| Galat("Belum bisa disalin. Coba lagi.".into()))
-                })
+                .and_then(|b| arboard::Clipboard::new().and_then(|mut c| c.set().file_list(&b)).map_err(|_| Galat("Belum bisa disalin. Coba lagi.".into())))
                 .map(|_| Value::Null),
             // Bilah judul mengikuti tema yang dipilih di Pengaturan.
             "tema_jendela" => self.jendela().map(|j| {
@@ -202,12 +143,7 @@ pub(crate) fn galat(e: impl std::fmt::Display) -> Galat {
 }
 
 fn nomor(v: &Value) -> Vec<i64> {
-    v["ids"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_i64)
-        .collect()
+    v["ids"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect()
 }
 
 fn layar(app: &AppHandle, kode: &str) {
@@ -218,16 +154,10 @@ fn layar(app: &AppHandle, kode: &str) {
 
 fn halaman(nama: &str) -> Option<Vec<u8>> {
     #[cfg(debug_assertions)]
-    if let Ok(b) =
-        std::fs::read(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../ui")).join(nama))
-    {
+    if let Ok(b) = std::fs::read(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../ui")).join(nama)) {
         return Some(b);
     }
-    BERBAGI
-        .iter()
-        .find(|(n, _)| *n == nama)
-        .map(|(_, b)| b.to_vec())
-        .or_else(|| LAYAR.get_file(nama).map(|f| f.contents().to_vec()))
+    BERBAGI.iter().find(|(n, _)| *n == nama).map(|(_, b)| b.to_vec()).or_else(|| LAYAR.get_file(nama).map(|f| f.contents().to_vec()))
 }
 
 fn siapkan(app: &AppHandle) -> Hasil<()> {
@@ -235,18 +165,13 @@ fn siapkan(app: &AppHandle) -> Hasil<()> {
     #[cfg(feature = "uji")]
     let folder = std::env::var_os("POTRETKU_DATA").map_or(folder, PathBuf::from);
 
-    let pusat = Arc::new(Pusat {
-        app: app.clone(),
-        mesin: OnceLock::new(),
-        baru: Default::default(),
-    });
+    let pusat = Arc::new(Pusat { app: app.clone(), mesin: OnceLock::new(), baru: Default::default() });
     let mesin = Mesin::buka(&folder, Box::new(Pintu(pusat.clone())))?;
     _ = pusat.mesin.set(Arc::downgrade(&mesin));
     app.manage(pusat);
     app.manage(mesin.clone());
     mesin.jalankan();
-    let alamat =
-        tauri::async_runtime::block_on(layanan::nyalakan(mesin, Arc::new(halaman)))?.alamat;
+    let alamat = tauri::async_runtime::block_on(layanan::nyalakan(mesin, Arc::new(halaman)))?.alamat;
 
     let url: tauri::Url = alamat.parse().map_err(galat)?;
     let (asal, a) = (url.origin(), app.clone());
@@ -277,18 +202,7 @@ fn siapkan(app: &AppHandle) -> Hasil<()> {
         match e {
             DragDropEvent::Enter { .. } => layar(&a, "tarik(true)"),
             DragDropEvent::Leave => layar(&a, "tarik(false)"),
-            DragDropEvent::Drop { paths, .. } => layar(
-                &a,
-                &format!(
-                    "jatuh({})",
-                    json!(
-                        paths
-                            .iter()
-                            .map(|p| p.to_string_lossy())
-                            .collect::<Vec<_>>()
-                    )
-                ),
-            ),
+            DragDropEvent::Drop { paths, .. } => layar(&a, &format!("jatuh({})", json!(paths.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>()))),
             _ => {}
         }
     });
@@ -298,22 +212,13 @@ fn siapkan(app: &AppHandle) -> Hasil<()> {
 #[cfg(target_os = "macos")]
 fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{AboutMetadata, MenuBuilder, MenuItem, SubmenuBuilder};
-    let tentang = AboutMetadata {
-        version: Some(app.package_info().version.to_string()),
-        ..Default::default()
-    };
+    let tentang = AboutMetadata { version: Some(app.package_info().version.to_string()), ..Default::default() };
     MenuBuilder::new(app)
         .item(
             &SubmenuBuilder::new(app, "Potretku")
                 .about_with_text("Tentang Potretku", Some(tentang))
                 .separator()
-                .item(&MenuItem::with_id(
-                    app,
-                    "pengaturan",
-                    "Pengaturan…",
-                    true,
-                    Some("Cmd+,"),
-                )?)
+                .item(&MenuItem::with_id(app, "pengaturan", "Pengaturan…", true, Some("Cmd+,"))?)
                 .separator()
                 .hide_with_text("Sembunyikan Potretku")
                 .hide_others_with_text("Sembunyikan Lainnya")
@@ -358,16 +263,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(
-            tauri_plugin_window_state::Builder::new()
-                .with_state_flags(
-                    StateFlags::SIZE
-                        | StateFlags::POSITION
-                        | StateFlags::MAXIMIZED
-                        | StateFlags::FULLSCREEN,
-                )
-                .build(),
-        );
+        .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN).build());
     #[cfg(target_os = "macos")]
     let b = b.menu(menu).on_menu_event(|app, e| {
         if e.id() == "pengaturan" {
@@ -377,11 +273,7 @@ fn main() {
     b.setup(|app| {
         if let Err(e) = siapkan(app.handle()) {
             eprintln!("{e}");
-            app.dialog()
-                .message(format!("Potretku tidak bisa dibuka.\n\n{e}"))
-                .title("Potretku")
-                .kind(MessageDialogKind::Error)
-                .blocking_show();
+            app.dialog().message(format!("Potretku tidak bisa dibuka.\n\n{e}")).title("Potretku").kind(MessageDialogKind::Error).blocking_show();
             std::process::exit(1);
         }
         Ok(())
