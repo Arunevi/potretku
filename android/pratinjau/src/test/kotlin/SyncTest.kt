@@ -22,4 +22,11 @@ class SyncTest {
     fun `izin sebagian tanpa foto yang dipilih juga tidak disebut aman semua`() {
         assertFalse(SyncView(SyncStatus.Done, partial = true).allSafe)
     }
+
+    @Test
+    fun `belum disebut aman sebelum foto di HP selesai dibaca`() {
+        val early = done.copy(status = SyncStatus.Looking)
+        assertEquals("Membaca foto di HP", syncLine(early))
+        assertFalse(early.allSafe)
+    }
 }
