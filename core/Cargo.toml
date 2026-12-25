@@ -17,7 +17,9 @@ required-features = ["bindgen"]
 bindgen = ["uniffi/cli"]
 
 [dependencies]
+imagesize = "0.14"
 kamadak-exif = "0.6"
+potretku-sync = { path = "../sync", features = ["client"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 thiserror = "2"
 uniffi = "0.33"
