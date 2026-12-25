@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Pasangkan Potretku</title>
+<style>
+:root{color-scheme:light dark;--a:#a3264f;--l:#f6f2f3}
+@media(prefers-color-scheme:dark){:root{--a:#f08db0;--l:#241d20}}
+body{font:17px/1.55 system-ui,sans-serif;max-width:26rem;margin:12vh auto 0;padding:0 24px;text-align:center}
+h1{font-size:28px;letter-spacing:-.03em;margin:0 0 8px}p{opacity:.78}
+a.b{display:block;background:var(--a);color:Canvas;text-decoration:none;font-weight:700;padding:16px;border-radius:28px;margin:28px 0}
+dl{background:var(--l);border-radius:22px;padding:16px 20px;text-align:left;margin:0}dt{font-size:14px;opacity:.7}dd{margin:0 0 10px;font-weight:700;overflow-wrap:anywhere}dd:last-child{margin:0}
+</style>
+<h1>Pasangkan Potretku</h1>
+<div id="ada" hidden>
+<p>Buka aplikasinya untuk menyambungkan perangkat ini ke NAS.</p>
+<a class="b" id="buka">Buka di Potretku</a>
+<p>Kalau tombolnya tidak bereaksi, ketik ini di Potretku, di Pengaturan lalu Sync ke NAS:</p>
+<dl><dt>Alamat</dt><dd id="alamat"></dd><dt>Kode</dt><dd id="kode"></dd></dl>
+</div>
+<p id="kosong" hidden>Tautannya tidak memuat kode. Pindai ulang gambar QR-nya.</p>
+<script>
+const kode = location.hash.slice(1).toUpperCase().replace(/[^0-9A-Z-]/g, ''), alamat = location.origin
+document.getElementById(kode ? 'ada' : 'kosong').hidden = false
+document.getElementById('alamat').textContent = alamat
+document.getElementById('kode').textContent = kode
+document.getElementById('buka').href = 'potretku://pasang?alamat=' + encodeURIComponent(alamat) + '&kode=' + encodeURIComponent(kode)
+</script>
+</html>

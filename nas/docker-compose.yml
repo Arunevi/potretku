@@ -1,0 +1,32 @@
+# Potretku di Synology. Cara mengisinya ada di docs/pasang-di-synology.md.
+services:
+  potretku:
+    image: ghcr.io/arunevi/potretku-nas:latest
+    container_name: potretku
+    restart: unless-stopped
+    # Akun DSM pemilik foto, dari perintah `id`. File baru akan jadi miliknya.
+    user: "1026:100"
+    ports:
+      # Hanya bisa dibuka dari NAS sendiri. Dari luar lewat Tailscale.
+      - "127.0.0.1:8470:8470"
+    environment:
+      POTRETKU_NAMA: "NAS di rumah"
+      POTRETKU_ALAMAT: "https://NAMA-NAS.NAMA-TAILNET.ts.net"
+      # tahun, bulan, atau hari
+      POTRETKU_SUSUNAN: "bulan"
+      # Ruang disk yang selalu disisakan, dalam GB
+      POTRETKU_SISA_GB: "50"
+    volumes:
+      - ./data:/data
+      # Tempat foto baru disimpan
+      - "/volume2/FOLDER/TUJUAN:/tujuan"
+      # Foto lama, hanya dibaca. Boleh lebih dari satu baris, namanya bebas.
+      - "/volume2/FOLDER/FOTO LAMA:/lama/Foto lama:ro"
+    # Container ini tidak butuh hak istimewa apa pun.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpu_shares: 256
+    logging:
+      options: { max-size: "5m", max-file: "2" }
