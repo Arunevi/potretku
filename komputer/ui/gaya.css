@@ -3912,6 +3912,15 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* komputer */
+.lebar .hs-k {
+  padding-right: 72px;
+}
+.lebar .atas-k {
+  margin-left: auto;
+}
+.lebar .kilas {
+  margin-right: 60px;
+}
 #app {
   position: fixed;
   inset: 0;

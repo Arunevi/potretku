@@ -127,7 +127,8 @@ export const karet = (d, batas = 220) => {
 export const halus = t => t * t * (3 - 2 * t)
 // Animasi CSS singkat lewat WAAPI, sudah menghormati setelan gerak
 export function gerakkan(el, kf, o = {}) {
-  if (!el?.animate) return Promise.resolve()
+  // WebKit tidak pernah menyelesaikan animasi elemen yang belum terpasang.
+  if (!el?.animate || !el.isConnected) return Promise.resolve()
   const d = tanpaGerak() ? 1 : (o.lama ?? 320) * (mode.gerak === 'ringan' ? 0.55 : 1)
   const a = el.animate(kf, { duration: d, easing: o.kurva || 'cubic-bezier(.2,.8,.2,1)', fill: o.isi || 'both', delay: tanpaGerak() ? 0 : o.tunda || 0 })
   return a.finished.then(

@@ -377,7 +377,7 @@ function bilahPilih() {
 // ---- samping
 function samping() {
   const e = buat(
-    `<aside class="samping"><button class="merek-s" data-nav-k="foto" aria-label="Potretku, ke Foto">${kawung()}<b>Potretku</b></button><nav aria-label="Menu utama"><div>${TAB.map(([k, i, n]) => `<button data-nav="${k}" title="${n}">${ikon(i)}<span>${n}</span></button>`).join('')}</div><div>${SAMPING.map(([k, i, n]) => `<button data-nav="${k}:" title="${n}" ${{ favorit: 'data-jatuh="fav"', arsip: 'data-jatuh="arsip"', sampah: 'data-jatuh="sampah"' }[k] || ''}>${ikon(i)}<span>${n}</span></button>`).join('')}</div><h2>Album</h2><div class="s-al"></div></nav><div class="s-bw"><button class="s-sync" data-nav="pengaturan:"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17"/><circle class="maju" cx="20" cy="20" r="17" pathLength="100"/></svg>${ikon('folder')}<span><b></b><small></small></span></button><div class="s-tb"><button data-nav="pengaturan:" title="Pengaturan">${ikon('atur')}<span>Pengaturan</span></button></div></div></aside>`,
+    `<aside class="samping"><button class="merek-s" data-nav-k="foto" aria-label="Potretku, ke Foto">${kawung()}<b>Potretku</b></button><nav aria-label="Menu utama"><div>${TAB.map(([k, i, n]) => `<button data-nav="${k}" title="${n}">${ikon(i)}<span>${n}</span></button>`).join('')}</div><div>${SAMPING.map(([k, i, n]) => `<button data-nav="${k}:" title="${n}" ${{ favorit: 'data-jatuh="fav"', arsip: 'data-jatuh="arsip"', sampah: 'data-jatuh="sampah"' }[k] || ''}>${ikon(i)}<span>${n}</span></button>`).join('')}</div><h2>Album</h2><div class="s-al"></div></nav><div class="s-bw"><button class="s-sync" data-pergi="pengaturan"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17"/><circle class="maju" cx="20" cy="20" r="17" pathLength="100"/></svg>${ikon('folder')}<span><b></b><small></small></span></button><div class="s-tb"><button data-nav="pengaturan:" title="Pengaturan">${ikon('atur')}<span>Pengaturan</span></button></div></div></aside>`,
   )
   const al = $('.s-al', e)
   let html = ''
@@ -430,6 +430,12 @@ function kunci(e) {
   const k = e.key
   const tulis = e.target.closest?.('input:not([type=range],[type=checkbox],[type=radio]),textarea,select')
   if (tulis && k !== 'Escape') return
+  if (pen && (e.ctrlKey || e.metaKey) && !$('.lembar-l,.menu-l,.editor')) {
+    const A = { z: urungkan, c: () => Aksi.papan([pen.f]) }[k.toLowerCase()]
+    if (!A) return
+    e.preventDefault()
+    return A()
+  }
   if ($('.lembar-l,.menu-l') || pen) {
     if (k === 'Escape') {
       e.preventDefault()
@@ -566,7 +572,7 @@ async function mulai() {
   if (!S.pandu && D.sumber.length)
     setTimeout(() => {
       if (pen || tumpuk.length || $('.lembar-l')) return
-      pesan('Tekan ? untuk pintasan, atau cubit dan Ctrl gulir untuk mengubah kerapatan', { ik: 'keyboard', lama: 6000 })
+      pesan('Tekan ? untuk melihat semua pintasan', { ik: 'keyboard', lama: 6000 })
       aturSetelan({ pandu: 1 })
     }, 3200)
 }

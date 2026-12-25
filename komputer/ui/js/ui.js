@@ -248,7 +248,9 @@ export function tanya({ judul, teks, ya = 'Lanjut', bahaya, isian, nilai = '', t
       }
     $('[data-ya]', L.el).onclick = kirim
     if (inp) {
-      inp.onkeydown = e => e.key === 'Enter' && kirim()
+      inp.onkeydown = e => {
+        if (e.key === 'Enter') kirim()
+      }
       setTimeout(() => inp.select(), 80)
     }
   })
