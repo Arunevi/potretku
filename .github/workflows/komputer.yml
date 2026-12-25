@@ -40,12 +40,32 @@ jobs:
           echo "Kunci publik: $kunci"
           [ "$kunci" = "$(jq -r .plugins.updater.pubkey komputer/aplikasi/tauri.conf.json)" ] || { echo "Kunci di tauri.conf.json tidak cocok, jadi versi berikutnya akan ditolak." >&2; exit 1; }
 
+  mesin:
+    name: Mesin (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            komputer/target
+          key: komputer-mesin-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}
+      - working-directory: komputer
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - working-directory: komputer
+        run: cargo test --locked -p potretku-gambar -p potretku-mesin
+
   aplikasi:
     name: Aplikasi (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2025]
+        os: [macos-26, windows-2025]
     runs-on: ${{ matrix.os }}
     env:
       TAURI: npx --yes @tauri-apps/cli@2.13.1
@@ -59,11 +79,6 @@ jobs:
           key: komputer-apl-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}-${{ github.sha }}
           restore-keys: komputer-apl-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}-
       - run: python3 -m pip install --quiet --break-system-packages pillow || python -m pip install --quiet pillow
-      - name: Uji mesinnya
-        working-directory: komputer
-        run: |
-          cargo clippy --locked --all-targets --all-features -- -D warnings
-          cargo test --locked -p potretku-gambar -p potretku-mesin
       - name: Bangun
         working-directory: komputer/aplikasi
         run: |
@@ -111,3 +126,30 @@ jobs:
         with:
           name: gambar-${{ runner.os }}
           path: ${{ runner.temp }}/hasil
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: aplikasi-mac
+          path: |
+            ${{ runner.temp }}/satu/*
+            ${{ runner.temp }}/dua/*
+
+  intel:
+    name: Aplikasi (Mac Intel)
+    needs: aplikasi
+    if: ${{ !cancelled() }}
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: aplikasi-mac
+          path: mac
+      - name: Pakai lalu perbarui
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          brew install --quiet cliclick || true
+          hdiutil attach -nobrowse -mountpoint /tmp/dmg mac/satu/*.dmg
+          cp -R /tmp/dmg/Potretku.app /Applications/
+          hdiutil detach /tmp/dmg
+          python3 alat/uji_komputer.py /Applications/Potretku.app/Contents/MacOS/Potretku "$RUNNER_TEMP/hasil" "$(ls mac/dua/*)" 9.9.9
