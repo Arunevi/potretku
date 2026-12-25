@@ -105,11 +105,15 @@ klik "Kerapatan grid"
 shot 12-kerapatan 1.5
 adb shell input keyevent BACK
 sleep 1
-adb shell input swipe $((W / 4)) $((H / 2)) $((W / 4)) $((H / 2)) 700
+adb shell am force-stop $app
+adb shell am start -W -n $app/.MainActivity >/dev/null
+sleep 4
+adb shell input swipe $X $((H * 7 / 10)) $X $((H * 3 / 10)) 400
+sleep 1.5
+adb shell input swipe $((W / 3)) $((H * 62 / 100)) $((W / 3)) $((H * 62 / 100)) 700
 shot 13-pilih 1
 klik Buang
 shot 14-buang 1.5
-klik Buang
 shot 15-konfirmasi-android 2.5
 klik Allow
 shot 16-setelah-dibuang 2
@@ -162,7 +166,7 @@ klik Simpan
 shot 33-tersimpan 4
 klik Info
 sleep 1.5
-klik "Tulis keterangan"
+klik "Keterangan foto"
 sleep 1
 adb shell input text "Bukit%sbiru"
 shot 34-keterangan 1.5
@@ -178,10 +182,9 @@ klik Kunci
 sleep 1.5
 klik Bagikan
 shot 36-bagikan 1.5
-klik Sedang
+klik Kecil
 sleep 0.5
-adb shell uiautomator dump /sdcard/layar.xml >/dev/null 2>&1
-klik "Bagikan"
+klik "Bagikan,"
 shot 37-menu-android 3
 kembali
 kembali

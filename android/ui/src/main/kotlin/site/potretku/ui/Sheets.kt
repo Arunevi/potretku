@@ -85,7 +85,7 @@ fun photoItems(app: AppState, ids: List<Long>, one: PhotoInfo?, timeline: Timeli
 
 fun shareSheet(app: AppState, ids: List<Long>) = app.overlays.sheet("Bagikan ${many(ids.size)}") { close ->
     val p = palette
-    var size by remember { mutableStateOf(0) }
+    var size by remember { mutableStateOf(2048) }
     var clean by remember { mutableStateOf(true) }
     var infos by remember { mutableStateOf<List<PhotoInfo>>(emptyList()) }
     LaunchedEffect(Unit) { infos = ids.take(200).mapNotNull { app.backend.photo(it) } }
@@ -105,7 +105,8 @@ fun shareSheet(app: AppState, ids: List<Long>) = app.overlays.sheet("Bagikan ${m
         }
         val video = infos.any { it.video }
         if (video) Label("Video dikirim apa adanya, termasuk lokasinya.", type(13.sp, 500, p.ink2), maxLines = 2)
-        PillButton("Bagikan", {
+        val bytes = infos.sumOf { if (it.video) it.size.toDouble() else it.size * when (size) { 0 -> 1.0; 2048 -> 0.22; else -> 0.05 } }
+        PillButton(if (infos.isEmpty() || ids.size > 200) "Bagikan" else "Bagikan, sekitar ${Fmt.size(bytes.toLong())}", {
             close()
             app.selection.clear()
             app.backend.share(ids, size.takeIf { it > 0 }, clean && located > 0)
