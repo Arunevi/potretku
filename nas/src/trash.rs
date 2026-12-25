@@ -214,7 +214,8 @@ impl Nas {
             }
             let turn = self.upload_lock(&sha);
             let _turn = turn.blocking_lock();
-            if !store::in_trash(&self.db(), &sha)? {
+            // Bisa jadi sudah dikembalikan, atau dikembalikan lalu dibuang lagi, selama yang lain dikerjakan.
+            if !store::trash(&self.db())?.contains(&(sha, at)) {
                 continue;
             }
             let old = dir.join(hex(&sha));

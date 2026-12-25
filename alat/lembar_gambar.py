@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image
 
 per = int(sys.argv[2]) if len(sys.argv) > 2 else 6
-ukuran = (900, 605) if "lebar" in sys.argv else (420, 933)
+ukuran = (900, round(900 * 773 / 1280)) if "lebar" in sys.argv else (420, 933)
 files = sorted(Path(sys.argv[1]).glob("*.png"))
 for n in range(0, len(files), per):
     gambar = [Image.open(f).convert("RGB").resize(ukuran, Image.LANCZOS) for f in files[n : n + per]]

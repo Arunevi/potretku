@@ -351,7 +351,7 @@ impl Mesin {
         let mut hilang = std::collections::HashSet::new();
         for l in &boleh {
             let p = alamat(l);
-            if !p.exists() || buang_ke_sistem(&p).is_ok() {
+            if (!p.exists() && p.parent().is_some_and(Path::exists)) || buang_ke_sistem(&p).is_ok() {
                 hilang.insert(l.media_id);
             } else {
                 gagal += 1;

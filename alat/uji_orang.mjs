@@ -31,7 +31,7 @@ ws.onmessage = e => {
   const m = JSON.parse(e.data)
   if (m.id) return tunggal.get(m.id)?.(m)
   if (m.method === 'Runtime.exceptionThrown') galat.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text)
-  if (m.method === 'Network.responseReceived' && m.params.response.status >= 400) galat.push(`${m.params.response.status} ${new URL(m.params.response.url).pathname.split('/').slice(2).join('/')}`)
+  if (m.method === 'Network.responseReceived' && m.params.response.status >= 400 && !m.params.response.url.endsWith('/favicon.ico')) galat.push(`${m.params.response.status} ${new URL(m.params.response.url).pathname.split('/').slice(2).join('/')}`)
 }
 const cdp = (method, params = {}) =>
   new Promise((ok, no) => {
@@ -126,8 +126,15 @@ await langkah('tab Orang', async () => {
   await potret('orang')
 })
 await langkah('memberi nama', async () => {
-  for (const n of ['Naya', 'Bima']) {
-    await klik('.or-g .or > b', 'Beri nama')
+  // Dua orang yang paling sering difoto bersama.
+  const L = await js(() => {
+    const O = POTRETKU.D.orang
+    const n = (a, b) => a.ids.filter(x => b.ids.includes(x)).length
+    return O.flatMap(a => O.filter(b => b.id > a.id).map(b => [n(a, b), a.id, b.id])).sort((a, b) => b[0] - a[0])[0]
+  })
+  if (!L[0]) throw Error('tidak ada dua orang di satu foto')
+  for (const [n, id] of [['Naya', L[1]], ['Bima', L[2]]]) {
+    await klik(`.or-g .or[data-o="${id}"] > b`)
     await ketik(n)
     await tombol('Enter')
     await tunggu(n, n => POTRETKU.D.orang.some(o => o.n === n), 10, n)
