@@ -3,9 +3,11 @@
 mod cluster;
 pub mod dates;
 mod extra;
+mod face;
 mod geo;
 mod library;
 pub mod meta;
+mod people;
 mod search;
 mod sync;
 
@@ -13,8 +15,10 @@ use std::fs::File;
 use std::mem::ManuallyDrop;
 
 pub use extra::*;
+pub use face::*;
 pub use library::*;
 pub use meta::Meta;
+pub use people::*;
 pub use search::{Chip, ChipKind};
 pub use sync::*;
 

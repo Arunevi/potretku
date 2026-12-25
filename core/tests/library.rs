@@ -2,48 +2,13 @@ use std::time::Instant;
 
 use potretku_core::*;
 
-const DAY: i64 = 86_400;
+mod common;
+use common::{Temp, ids, item, library};
 
-fn item(id: i64, taken: i64) -> MediaItem {
-    MediaItem {
-        media_id: id,
-        name: format!("IMG_{id}.jpg"),
-        path: "DCIM/Camera/".into(),
-        bucket_id: 1,
-        bucket: "Camera".into(),
-        mime: "image/jpeg".into(),
-        size: 1000 + id,
-        width: 4000,
-        height: 3000,
-        duration_ms: 0,
-        taken_local: Some(taken),
-        modified_local: taken,
-        trashed: false,
-        expires: 0,
-    }
-}
+const DAY: i64 = 86_400;
 
 fn located(id: i64, lat: f64, lon: f64) -> MetaRow {
     MetaRow { id, meta: Meta { lat: Some(lat), lon: Some(lon), ..Meta::default() }, ok: true }
-}
-
-struct Temp(std::path::PathBuf);
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn library(name: &str) -> (std::sync::Arc<PhotoIndex>, Temp) {
-    let dir = std::env::temp_dir().join(format!("potretku-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    (PhotoIndex::open(dir.join("indeks.db").to_string_lossy().into_owned()).unwrap(), Temp(dir))
-}
-
-fn ids(packed: &[u8]) -> Vec<i64> {
-    let n = i32::from_le_bytes(packed[..4].try_into().unwrap()) as usize;
-    assert_eq!(packed.len(), 4 + n * 37);
-    (0..n).map(|i| i64::from_le_bytes(packed[4 + i * 8..12 + i * 8].try_into().unwrap())).collect()
 }
 
 #[test]
@@ -142,7 +107,7 @@ fn tempat_dan_pencarian() {
     assert_eq!((p[0].country.as_str(), p[0].count, p[0].cover), ("Jepang", 2, 3));
     assert_eq!((p[1].name.as_str(), p[1].region.as_str()), ("Bandung", "Jawa Barat"));
 
-    let cari = |q: &str| ids(&l.search(q.into(), 20_812).unwrap().photos);
+    let cari = |q: &str| ids(&l.search(q.into(), 20_812, false).unwrap().photos);
     assert_eq!(cari("video japan 2022"), vec![3]);
     assert_eq!(cari("jepang"), vec![3, 2]);
     assert_eq!(cari("jawa barat"), vec![1]);
@@ -195,7 +160,7 @@ fn lima_puluh_ribu_foto() {
     time("lokasi", 20_000, &mut || meta.chunks(500).for_each(|c| l.store_meta(c.to_vec()).unwrap()));
     time("lini masa", 600, &mut || assert_eq!(ids(&l.timeline(Source::All).unwrap()).len(), n as usize));
     time("peta", 1_500, &mut || assert!(l.map_tree(i32::MIN, i32::MAX).unwrap().len() > n as usize * 8));
-    time("cari", 600, &mut || assert!(!ids(&l.search("jawa barat 2013".into(), 20_812).unwrap().photos).is_empty()));
+    time("cari", 600, &mut || assert!(!ids(&l.search("jawa barat 2013".into(), 20_812, false).unwrap().photos).is_empty()));
     time("tempat", 600, &mut || assert!(!l.places().unwrap().is_empty()));
     time("hitung", 600, &mut || assert_eq!(l.counts().unwrap().all, n));
     println!("{}", log.join("\n"));
@@ -215,7 +180,7 @@ fn arsip_terkunci_dan_ubahan_sendiri() {
 
     l.set_caption(3, " Ulang tahun Naya ".into()).unwrap();
     assert_eq!(l.photo(3).unwrap().unwrap().caption.as_deref(), Some("Ulang tahun Naya"));
-    assert_eq!(ids(&l.search("naya".into(), 20_000).unwrap().photos), vec![3]);
+    assert_eq!(ids(&l.search("naya".into(), 20_000, false).unwrap().photos), vec![3]);
 
     // Tanggal dan lokasi yang diubah sendiri tidak tertimpa pemindaian atau isi file.
     l.set_taken(vec![3], vec![100 * DAY]).unwrap();
@@ -242,7 +207,7 @@ fn album_pintar() {
     let (l, _t) = library("pintar");
     l.upsert((1..=4).map(|i| item(i, i * 400 * DAY)).collect()).unwrap();
     l.store_meta(vec![located(1, -6.9, 107.6), located(2, -6.9, 107.6), located(3, 35.68, 139.76)]).unwrap();
-    let rule = SmartRule { places: vec!["Jawa Barat".into()], years: vec![1972], kinds: vec![] };
+    let rule = SmartRule { places: vec!["Jawa Barat".into()], years: vec![1972], ..SmartRule::default() };
     let a = l.create_smart_album("Bandung lama".into(), rule.clone(), 1).unwrap();
     assert_eq!(ids(&l.timeline(Source::Album { album_id: a }).unwrap()), vec![2]);
     let all = l.albums().unwrap();

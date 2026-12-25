@@ -271,13 +271,17 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
     }
 
     override suspend fun region(id: Long, part: Rect, maxPx: Int): ImageBitmap? = withContext(big) {
-        val r = ref(id) ?: return@withContext null
-        if (r.video) return@withContext null
-        runCatching {
+        runCatching { cut(id, part, maxPx)?.onGpu()?.asImageBitmap() }.getOrNull()
+    }
+
+    /** Potongan foto yang sudah tegak. Sisi terpanjangnya kurang dari dua kali [maxPx]. */
+    fun cut(id: Long, part: Rect, maxPx: Int): Bitmap? {
+        val r = ref(id)?.takeIf { !it.video } ?: return null
+        return runCatching {
             val turn = resolver.openInputStream(r.uri)!!.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }
             val decoder = resolver.openInputStream(r.uri)!!.use {
                 if (Build.VERSION.SDK_INT >= 31) BitmapRegionDecoder.newInstance(it) else @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(it, false)
-            } ?: return@runCatching null
+            }!!
             try {
                 val raw = rawPart(part, turn)
                 val area = android.graphics.Rect(
@@ -285,12 +289,18 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
                 )
                 var sample = 1
                 while (max(area.width(), area.height()) / (sample * 2) >= maxPx) sample *= 2
-                val b = decoder.decodeRegion(area, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+                val b = decoder.decodeRegion(area, BitmapFactory.Options().apply { inSampleSize = sample })!!
                 val m = matrix(turn)
-                (if (m == null) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)).onGpu().asImageBitmap()
+                if (m == null) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
             } finally {
                 decoder.recycle()
             }
+        }.recoverCatching {
+            // Tidak semua jenis file bisa dibuka sebagian.
+            val b = editable(r.uri, 2400)
+            val w = (part.width * b.width).toInt().coerceAtLeast(1)
+            val h = (part.height * b.height).toInt().coerceAtLeast(1)
+            Bitmap.createBitmap(b, (part.left * b.width).toInt().coerceIn(0, b.width - w), (part.top * b.height).toInt().coerceIn(0, b.height - h), w, h)
         }.getOrNull()
     }
 

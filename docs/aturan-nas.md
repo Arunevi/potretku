@@ -118,9 +118,14 @@ NAS tidak memeriksa arti nilainya. Jenis yang sudah disepakati:
 | `spot` | `<sha256>` | `{"lat":…, "lon":…}`, atau `false` kalau lokasinya dibuang |
 | `album` | `<id album>` | `{"name":…, "created":…, "cover":"<sha256>", "rule":…}` |
 | `album_item` | `<id album>/<sha256>` | waktu ditambahkan |
-| `person`, `face` | ditentukan Tahap 4 | |
+| `person` | `<uid orang>` | `{"name":…, "hidden":…, "pinned":…, "cover":"<sha256>", "into":"<uid>"}`, `into` hanya kalau sudah digabung ke orang lain |
+| `face_mark` | `<uid tanda>` | `{"photo":"<sha256>", "x":…, "y":…, "w":…, "h":…, "person":"<uid>", "yes":…}` |
+| `person_apart` | `<uid>/<uid>`, yang kecil dulu | `true` |
+| `faces` | `<sha256>` | hasil pindai: `{"model":1, "faces":[{"x":…, "y":…, "w":…, "h":…, "score":…, "quality":…, "print":"<base64>", "person":"<uid>"}]}` |
 
 `<id album>` dibuat di perangkat: 32 huruf hex acak, supaya dua perangkat tidak pernah memakai nomor yang sama. Foto terkunci tidak dikirim dan tidak dicatat di sini.
+
+**Wajah:** letak kotaknya bagian dari lebar dan tinggi foto yang sudah tegak, 0 sampai 1. `person`, `face_mark`, dan `person_apart` adalah keputusan pengguna, sama dengan tabel bernama sama di `core/src/people.rs` (kolom `changed` dalam milidetik menjadi `at`, baris `void = 1` dikirim sebagai `null`). Orang dengan `changed = 0` belum pernah disentuh pengguna dan tidak perlu dikirim kalau tidak dirujuk `faces`. `face_mark` tanpa `person` berarti kotak itu bukan wajah, dan `"yes": false` berarti bukan orang itu. `faces` boleh dihitung ulang kapan saja, gunanya supaya perangkat lain tidak perlu memindai foto yang sama. Kalau berbeda, `face_mark` yang menang.
 
 ## Yang sengaja belum ada
 

@@ -106,12 +106,13 @@ class Stage(val out: File, content: @Composable () -> Unit) {
 }
 
 /** Gambar contoh dari sebuah folder, tidak ikut masuk repo. */
-class SampleImages(dir: File, val count: Int) : ImageSource {
+class SampleImages(val dir: File, val count: Int) : ImageSource {
     override val tick = mutableIntStateOf(0)
     val files = dir.listFiles()!!.filter { it.extension in setOf("webp", "jpg", "png") }.sorted()
     private val raw = files.map { Image.makeFromEncoded(it.readBytes()) }
     val ratios = raw.map { it.width.toFloat() / it.height }
     private val cache = HashMap<Pair<Int, ThumbSize>, Thumb>()
+    fun picture(id: Long) = raw[file(id)]
     fun file(id: Long) = (id * 7919 % raw.size).toInt()
     private fun scaled(i: Image, short: Int): ImageBitmap {
         val k = short / minOf(i.width, i.height).toFloat()
@@ -158,7 +159,9 @@ fun main(args: Array<String>) {
     val only = args.getOrNull(1)
     scenes(out, images).filter { only == null || it.key in only.split(",") }.forEach { (n, f) ->
         val t = System.nanoTime()
-        val s = f()
+        // Compose juga bekerja di utas tampilan milik Java. Kalau digambar dari utas lain, keduanya bisa saling menunggu selamanya.
+        lateinit var s: Stage
+        javax.swing.SwingUtilities.invokeAndWait { s = f() }
         val d = s.times.drop(5).sorted()
         println("%-12s %5.0f ms, frame tengah %.1f ms, p95 %.1f ms".format(n, (System.nanoTime() - t) / 1e6, d[d.size / 2], d[(d.size * 0.95).toInt()]))
         s.close()

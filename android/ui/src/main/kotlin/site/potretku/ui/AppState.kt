@@ -16,12 +16,16 @@ import kotlinx.coroutines.launch
 enum class Tab(val label: String, val glyph: Glyph) {
     Photos("Foto", Glyph.Photos),
     Places("Tempat", Glyph.Places),
+    People("Orang", Glyph.People),
     Albums("Album", Glyph.Albums),
 }
 
 sealed interface Route {
     /** [cover] menampilkan sampul besar di atas grid. */
     data class Grid(val source: Source, val title: String, val album: Long? = null, val cover: Long? = null) : Route
+
+    /** Semua foto satu orang. [face] dipakai selagi datanya dimuat. */
+    data class Person(val id: Long, val face: FaceRef? = null) : Route
 
     /** Memilih foto untuk satu album. */
     data class PickFor(val album: Long, val name: String) : Route
@@ -86,6 +90,9 @@ class AppState(val backend: Backend, val scope: CoroutineScope) {
     var placeNames by mutableStateOf<Map<Int, String>>(emptyMap())
     var barHidden by mutableStateOf(false)
 
+    /** Orang yang sedang dipilih untuk digabung, null kalau tidak sedang memilih. */
+    var merging by mutableStateOf<Set<Long>?>(null)
+
     /** Kartu di layar Tempat yang masih terbuka, ditutup lebih dulu oleh tombol Kembali. */
     var closeCard by mutableStateOf<(() -> Unit)?>(null)
 
@@ -102,6 +109,12 @@ class AppState(val backend: Backend, val scope: CoroutineScope) {
         story = null
         editing = null
     }
+
+    /** Nama orang menurut nomornya, untuk menu foto. */
+    var personNames = emptyMap<Long, String>()
+
+    /** Letak potret besar di halaman orang, tujuan potret yang terbang. */
+    var portraitTop = 0f
 
     var smartAlbums by mutableStateOf<Set<Long>>(emptySet())
     private val mapData = scope.async(Dispatchers.Default, CoroutineStart.LAZY) { MapData(backend.mapData()) }
@@ -140,7 +153,7 @@ class AppState(val backend: Backend, val scope: CoroutineScope) {
 
     fun push(r: Route, from: androidx.compose.ui.geometry.Rect? = null) {
         selection.clear()
-        pages += Page(r, from?.takeIf { it.width > 1f && (r as? Route.Grid)?.cover != null })
+        pages += Page(r, from?.takeIf { it.width > 1f && ((r as? Route.Grid)?.cover != null || r is Route.Person) })
     }
 
     /** Dibuka dari kode QR atau notifikasi, jadi foto yang sedang tampil ditutup dulu. Editan yang belum disimpan tidak diganggu. */
@@ -162,6 +175,7 @@ class AppState(val backend: Backend, val scope: CoroutineScope) {
 
     fun pick(t: Tab) {
         selection.clear()
+        merging = null
         barHidden = false
         if (tab == t) grids[Source.All]?.takeIf { t == Tab.Photos }?.toTop()
         tab = t
@@ -176,6 +190,7 @@ class AppState(val backend: Backend, val scope: CoroutineScope) {
             viewer != null -> viewer?.back()
             selection.active -> selection.clear()
             pages.any { !it.leaving } -> pages.last { !it.leaving }.leaving = true
+            merging != null -> merging = null
             tab == Tab.Places && closeCard != null -> closeCard?.invoke()
             tab != Tab.Photos -> pick(Tab.Photos)
             else -> return false

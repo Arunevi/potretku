@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +50,9 @@ import kotlinx.coroutines.delay
 
 private object SearchKey
 
+/** Dua orang atau lebih disebut, jadi perlu ditanya bersama atau salah satu. */
+private val SearchOutcome.together get() = chips.count { it.kind == ChipKind.Person } > 1
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
@@ -61,6 +66,8 @@ fun SearchScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
     val grid = remember { GridState(scope, app.density, decay) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
     var found by remember { mutableStateOf<SearchOutcome?>(null) }
+    var people by remember { mutableStateOf<List<PersonInfo>>(emptyList()) }
+    var anyPerson by remember { mutableStateOf(false) }
     var ideas by remember { mutableStateOf<List<Suggestion>>(emptyList()) }
     DisposableEffect(Unit) {
         app.grids[SearchKey] = grid
@@ -73,14 +80,15 @@ fun SearchScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
         delay(260)
         if (text.text.isEmpty()) focus.requestFocus()
     }
-    LaunchedEffect(text.text, b.revision.value) {
+    LaunchedEffect(b.revision.value) { people = b.people.people().filter { it.name.isNotEmpty() && !it.hidden } }
+    LaunchedEffect(text.text, anyPerson, b.revision.value) {
         val q = text.text.trim()
         if (q.isEmpty()) {
             found = null
             return@LaunchedEffect
         }
         delay(70)
-        val r = b.search(q)
+        val r = b.search(q, anyPerson)
         grid.submit(r.photos)
         found = r
         app.gridChanged(grid)
@@ -97,17 +105,29 @@ fun SearchScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
     Box(Modifier.fillMaxSize().background(p.background)) {
         val r = found
         if (r != null) {
-            val top = head + if (r.chips.isEmpty()) 0.dp else 44.dp
+            val top = head + (if (r.chips.isEmpty()) 0.dp else 44.dp) + if (r.together) 52.dp else 0.dp
             PhotoGrid(
                 grid, b.images, app.selection, GridLabels(b.today(), app.placeNames), topPad = with(d) { top.roundToPx() },
                 bottomPad = with(d) { (insets.calculateBottomPadding() + BarHeight + 28.dp).roundToPx() },
             ) { app.openViewer(grid, it, with(d) { head.toPx() }, 0f, false) }
-            if (r.photos.isEmpty) EmptyNote("Tidak ketemu", "Coba nama kota, bulan, tahun, atau jenisnya. Misalnya “video Bandung 2022”.", Modifier.align(Alignment.Center))
+            if (r.photos.isEmpty) EmptyNote("Tidak ketemu", "Coba nama orang, kota, bulan, tahun, atau jenisnya. Misalnya “video Bandung 2022”.", Modifier.align(Alignment.Center))
             Scrubber(grid, top + 8.dp, insets.calculateBottomPadding() + BarHeight + 28.dp)
         } else {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = head, bottom = insets.calculateBottomPadding() + 40.dp)) {
                 val places = ideas.filter { it.query.toIntOrNull() == null }
                 val years = ideas.filter { it.query.toIntOrNull() != null }
+                if (people.isNotEmpty()) {
+                    Label("Orang", type(18.sp, 800), Modifier.padding(start = 18.dp, top = 12.dp, bottom = 12.dp))
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(people, key = { it.id }) { q ->
+                            Column(Modifier.width(72.dp).press(q.name) { fill(q.name) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                Portrait(b.people, q.face, Modifier.size(72.dp, 88.dp))
+                                Label(q.name, type(13.sp, 700), Modifier.padding(top = 6.dp))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                }
                 Label("Jenis", type(18.sp, 800), Modifier.padding(start = 18.dp, top = 12.dp, bottom = 10.dp))
                 FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
                     for ((n, g) in listOf("Video" to Glyph.Video, "Favorit" to Glyph.Heart, "Tangkapan layar" to Glyph.Screen, "Foto bergerak" to Glyph.Motion)) {
@@ -166,12 +186,14 @@ fun SearchScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
                             ChipKind.Type -> Glyph.Photos
                             ChipKind.Album -> Glyph.Albums
                             ChipKind.Text -> Glyph.Search
+                            ChipKind.Person -> Glyph.People
                         },
                         true,
                     ) {}
                     Label("${Fmt.number(r.photos.size)} hasil", type(13.sp, 600, p.ink2))
                 }
             }
+            if (r != null && r.together) Segments(TOGETHER, anyPerson, { anyPerson = it }, Modifier.padding(horizontal = 14.dp).padding(bottom = 10.dp))
         }
     }
 }

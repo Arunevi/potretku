@@ -9,6 +9,7 @@ pub enum ChipKind {
     Type,
     Album,
     Text,
+    Person,
 }
 
 /// Bagian pencarian yang dikenali, ditampilkan sebagai kepingan di layar Cari.
@@ -31,6 +32,7 @@ pub enum Term {
     Motion,
     Places(Vec<i64>),
     Album(i64),
+    Person(i64),
     Folder(i64),
     Text(String),
 }
@@ -38,6 +40,7 @@ pub enum Term {
 /// Nama yang bisa dicari, sudah lewat `fold`.
 pub struct Names {
     pub places: Vec<(String, String, Vec<i64>)>,
+    pub people: Vec<(String, String, i64)>,
     pub albums: Vec<(String, String, i64)>,
     pub folders: Vec<(String, String, i64)>,
 }
@@ -190,6 +193,9 @@ pub fn parse(query: &str, today: i64, names: &Names) -> Vec<(Term, Chip)> {
 fn longest(w: &[&str], names: &Names) -> Option<(usize, Term, Chip)> {
     for n in (1..=w.len().min(5)).rev() {
         let s = w[..n].join(" ");
+        if let Some(p) = names.people.iter().find(|p| p.0 == s) {
+            return Some((n, Term::Person(p.2), Chip { kind: ChipKind::Person, label: p.1.clone() }));
+        }
         if let Some(p) = names.places.iter().find(|p| p.0 == s) {
             return Some((n, Term::Places(p.2.clone()), Chip { kind: ChipKind::Place, label: p.1.clone() }));
         }
@@ -202,6 +208,10 @@ fn longest(w: &[&str], names: &Names) -> Option<(usize, Term, Chip)> {
     }
     // Kata terakhir boleh belum selesai diketik.
     if w.len() == 1 && w[0].chars().count() >= 3 && month(w[0]).is_none() {
+        let hit: Vec<_> = names.people.iter().filter(|p| p.0.split(' ').any(|n| n.starts_with(w[0]))).collect();
+        if let [p] = hit[..] {
+            return Some((1, Term::Person(p.2), Chip { kind: ChipKind::Person, label: p.1.clone() }));
+        }
         let hit: Vec<_> = names.places.iter().filter(|p| p.0.starts_with(w[0])).collect();
         if let Some(first) = hit.first() {
             let mut ids: Vec<i64> = hit.iter().flat_map(|p| p.2.iter().copied()).collect();
@@ -222,6 +232,7 @@ mod tests {
         let p = |a: &str, b: &str, v: &[i64]| (a.to_string(), b.to_string(), v.to_vec());
         Names {
             places: vec![p("bandung", "Bandung", &[1]), p("jepang", "Jepang", &[2, 3]), p("japan", "Jepang", &[2, 3]), p("jawa barat", "Jawa Barat", &[1])],
+            people: vec![("kak dewi".into(), "Kak Dewi".into(), 5), ("bima".into(), "Bima".into(), 6)],
             albums: vec![("liburan bali".into(), "Liburan Bali".into(), 9)],
             folders: vec![("whatsapp images".into(), "WhatsApp Images".into(), 77)],
         }
@@ -248,6 +259,8 @@ mod tests {
         assert_eq!(run("IMG_2022"), vec![Term::Text("img_2022".into())]);
         assert_eq!(run("band"), vec![Term::Places(vec![1])]);
         assert_eq!(run("31 februari"), vec![Term::Month(2), Term::Text("31".into())]);
+        assert_eq!(run("kak dewi dan Bima di bandung"), vec![Term::Person(5), Term::Person(6), Term::Places(vec![1])]);
+        assert_eq!(run("dew"), vec![Term::Person(5)]);
         assert!(run("   ").is_empty());
     }
 
