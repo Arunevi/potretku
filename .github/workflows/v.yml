@@ -1,0 +1,27 @@
+name: Versi Mac
+on: { push: { branches: ["dev/coba-layar-w5n2qd"] } }
+permissions: { contents: read, actions: read }
+jobs:
+  v:
+    runs-on: macos-15-intel
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: aplikasi-mac, run-id: 51823054579, github-token: "${{ github.token }}", path: mac }
+      - working-directory: komputer/aplikasi
+        run: |
+          echo "lama: [$(sed -nE '0,/^version/s/^version = "([^"]+)".*/\1/p' ../Cargo.toml)]" || true
+          versi=$(awk -F'"' '/^version/ { print $2; exit }' ../Cargo.toml)
+          echo "baru: [$versi]"
+          mkdir -p "$RUNNER_TEMP/jadi" T/macos T/dmg
+          T=$PWD/T
+          cp ../../mac/satu/*.dmg T/dmg/
+          hdiutil attach -nobrowse -mountpoint /tmp/dmg T/dmg/*.dmg; cp -R /tmp/dmg/Potretku.app T/macos/
+          set -x
+          codesign --verify --deep --strict "$T/macos/Potretku.app"
+          plutil -extract CFBundleShortVersionString raw "$T/macos/Potretku.app/Contents/Info.plist"
+          [ "$(plutil -extract CFBundleShortVersionString raw "$T/macos/Potretku.app/Contents/Info.plist")" = "$versi" ]
+          cp "$T"/dmg/*.dmg "$RUNNER_TEMP/jadi/Potretku-$versi-mac.dmg"
+          tar -czf "$RUNNER_TEMP/jadi/Potretku-$versi-pembaruan-mac.tar.gz" -C "$T/macos" Potretku.app
+          ls -l "$RUNNER_TEMP/jadi"
