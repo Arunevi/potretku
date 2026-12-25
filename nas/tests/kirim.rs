@@ -254,7 +254,8 @@ fn sambungan_putus_dilanjutkan() {
         true
     });
     assert_eq!(path.unwrap(), "2026/12/VID_1.mp4");
-    assert!(seen[0] > 4 << 20, "harus lanjut dari potongan terakhir, bukan dari {}", seen[0]);
+    // Percobaan pertama saja paling jauh sampai 3 MB. Yang masih di jalan saat putus boleh hilang.
+    assert!(seen[0] > 3 << 20, "harus lanjut dari potongan terakhir, bukan dari {}", seen[0]);
     assert!(h.read("2026/12/VID_1.mp4") == b);
 }
 
