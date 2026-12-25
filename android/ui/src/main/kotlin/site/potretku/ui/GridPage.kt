@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,7 @@ fun GridPage(
     title: String,
     root: Boolean = false,
     album: Long? = null,
+    person: Long? = null,
     active: Boolean = true,
     page: Page? = null,
     onBack: () -> Unit = {},
@@ -99,6 +101,14 @@ fun GridPage(
         app.gridChanged(grid)
         if (app.selection.active && active) app.selection.ids = app.selection.ids.filter { t.indexOf(it) >= 0 }.toSet()
     }
+
+    var who by remember(person) { mutableStateOf<PersonInfo?>(null) }
+    if (person != null) LaunchedEffect(person, backend.revision.value) {
+        who = backend.people.person(person)?.also { app.personNames += it.id to it.name }
+        // Sudah digabung ke orang lain, atau semua fotonya sudah tidak ada.
+        if (who == null) onBack()
+    }
+    val name = if (person == null) title else who?.title ?: ""
 
     // Isi di atas grid: kilas balik di halaman utama, sampul dan judul besar di halaman lain.
     var headPx by remember(source) { mutableStateOf(0) }
@@ -134,6 +144,9 @@ fun GridPage(
                     if (root) Column {
                         Spacer(Modifier.height(bar))
                         if (app.memories && memories.isNotEmpty()) MemoryRow(app, memories, Modifier.padding(bottom = 6.dp))
+                    } else if (person != null) {
+                        SideEffect { app.portraitTop = with(d) { (bar - 6.dp).toPx() } }
+                        PersonHead(app, page, who, grid.timeline, bar)
                     } else {
                         PageHead(app, page, grid.timeline, loaded, source, title, album, bar)
                     }
@@ -145,7 +158,7 @@ fun GridPage(
         }
         if (page != null) LaunchedEffect(grid) { snapshotFlow { grid.scroll < 60 * d.density }.collect { page.atTop = it } }
         if (loaded && grid.timeline.isEmpty) GridEmpty(app, source, Modifier.align(Alignment.Center).padding(top = with(d) { (headPx / 2).toDp() }))
-        Header(app, grid, insets, title, root, album, headPx, onBack)
+        Header(app, grid, insets, name, root, album, who, headPx, onBack)
         Scrubber(grid, bar + 12.dp, bottom + 4.dp)
     }
 }
@@ -223,7 +236,7 @@ fun HeroCover(images: ImageSource, id: Long, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Header(app: AppState, grid: GridState, insets: PaddingValues, title: String, root: Boolean, album: Long?, head: Int, onBack: () -> Unit) {
+private fun Header(app: AppState, grid: GridState, insets: PaddingValues, title: String, root: Boolean, album: Long?, person: PersonInfo?, head: Int, onBack: () -> Unit) {
     val p = palette
     val d = LocalDensity.current
     val picking = app.selection.active
@@ -278,6 +291,10 @@ private fun Header(app: AppState, grid: GridState, insets: PaddingValues, title:
                         buildList {
                             if (!grid.timeline.isEmpty) add(Overlays.Item("Pilih foto", Glyph.Select) { app.selection.forced = true })
                             add(Overlays.Item("Kerapatan grid", Glyph.Grid) { gridSheet(app) })
+                            if (person != null) {
+                                add(null)
+                                addAll(personItems(app, person))
+                            }
                             if (album != null) {
                                 add(null)
                                 addAll(albumItems(app, album, title))

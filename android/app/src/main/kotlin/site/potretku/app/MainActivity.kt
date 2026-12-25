@@ -1,5 +1,6 @@
 package site.potretku.app
 
+import android.Manifest
 import android.content.Intent
 import android.content.IntentSender
 import android.app.KeyguardManager
@@ -7,6 +8,7 @@ import android.graphics.Color
 import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.provider.Settings
@@ -57,6 +59,8 @@ class MainActivity : ComponentActivity() {
         // Android tidak lagi menampilkan pertanyaannya setelah ditolak dua kali. Satu-satunya jalan lewat Pengaturan.
         if (result.isNotEmpty() && result.values.none { it } && Permissions.wanted().none(::shouldShowRequestPermissionRationale)) openSettings()
     }
+
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -109,6 +113,11 @@ class MainActivity : ComponentActivity() {
         relock?.invoke()
         backend.detach(this)
         super.onStop()
+    }
+
+    /** Ditolak pun tidak apa-apa, pemindaiannya tetap jalan tanpa pemberitahuan. */
+    fun askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     fun askPermission() = permission.launch(Permissions.wanted())

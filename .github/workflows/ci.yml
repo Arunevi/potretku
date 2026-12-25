@@ -14,7 +14,12 @@ concurrency:
 jobs:
   inti:
     name: Inti Rust
-    runs-on: ubuntu-latest
+    # HP memakai prosesor ARM, jadi hitungannya diuji di sana juga.
+    strategy:
+      fail-fast: false
+      matrix:
+        mesin: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.mesin }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/cache@v4
@@ -22,9 +27,44 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: inti-${{ hashFiles('Cargo.lock') }}
+          key: inti-${{ matrix.mesin }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --release
+      - name: Kecepatan mengenali wajah
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 alat/buat_foto_wajah.py /tmp/wajah
+          python3 alat/mentah.py /tmp/wajah 1600 12 > /tmp/wajah.raw
+          cargo run --locked --release --example wajah -- /tmp/wajah.raw > /dev/null
+
+  pratinjau:
+    name: Pratinjau layar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Siapkan foto contoh
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 alat/buat_foto_wajah.py contoh
+          python3 -c "import sys; sys.path.insert(0, 'alat'); import buat_foto_uji as b; [b.gambar(i).save(f'contoh/z{i:02}.jpg') for i in range(24)]"
+          for w in 400 500 600 700 800; do cp android/app/src/main/res/font/jakarta_${w/400/500}.ttf /tmp/pjs-$w.ttf; done
+      - name: Gambar semua layar
+        run: POTRETKU_CONTOH="$PWD/contoh" gradle -p android/pratinjau --console=plain run --args="$PWD/pratinjau"
+      - name: Lembar gambar
+        if: always()
+        run: python3 alat/lembar_gambar.py pratinjau
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gambar-pratinjau
+          path: pratinjau
 
   apk:
     name: Aplikasi Android
@@ -90,6 +130,8 @@ jobs:
           exit 1
       - name: Pakai aplikasinya dengan ribuan foto
         run: alat/uji_emulator.sh "$(ls apk/*.apk | head -1)" hasil 6000
+      - name: Kenali wajah
+        run: alat/uji_wajah.sh "$(ls apk/*.apk | head -1)" hasil
       - name: Lembar gambar
         if: always()
         run: python3 alat/lembar_gambar.py hasil

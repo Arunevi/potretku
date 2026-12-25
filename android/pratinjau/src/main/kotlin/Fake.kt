@@ -16,6 +16,7 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
     override val locationAccess = mutableStateOf(true)
     override val scan = mutableStateOf<Scan?>(Scan(1200, 48600))
     override val version = "0.1.0"
+    override val people = FakePeople(images, all) { revision.intValue++ }
     val favorites = HashSet<Long>()
     val trashed = LinkedHashSet<Long>()
     val albums = LinkedHashMap<Long, Pair<String, MutableSet<Long>>>().apply {
@@ -26,7 +27,7 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
     val locked = HashSet<Long>()
     val captions = HashMap<Long, String>()
     val rules = HashMap<Long, SmartRule>()
-    private fun matches(i: Int, r: SmartRule) = (r.places.isEmpty() || PLACES[all.places[i]] in r.places) && (r.years.isEmpty() || java.time.LocalDate.ofEpochDay(all.days[i].toLong()).year in r.years) &&
+    private fun matches(i: Int, r: SmartRule) = (r.people.isEmpty() || r.people.count { all.ids[i] in people.photos(it.drop(1).toLong()) }.let { if (r.anyPerson) it > 0 else it == r.people.size }) && (r.places.isEmpty() || PLACES[all.places[i]] in r.places) && (r.years.isEmpty() || java.time.LocalDate.ofEpochDay(all.days[i].toLong()).year in r.years) &&
         ("video" !in r.kinds || all.isVideo(i)) && ("foto" !in r.kinds || !all.isVideo(i)) && ("favorit" !in r.kinds || all.ids[i] in favorites)
     private val prefs = HashMap<String, String>()
 
@@ -59,6 +60,7 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
             is Source.Place -> all.places[i].toLong() == source.id
             is Source.Folder -> i % 5 == source.id.toInt()
             is Source.Photos -> id in source.ids
+            is Source.Person -> id in people.photos(source.id)
             else -> true
         }
     }
@@ -68,7 +70,13 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
     override suspend fun folders() = listOf("Camera", "WhatsApp Images", "Screenshots", "Download", "Instagram").mapIndexed { i, n -> FolderInfo(i.toLong(), n, "DCIM/$n/", 4000 - i * 700, i + 7L, false) }
     override suspend fun albums() = albums.map { (k, v) -> AlbumInfo(k, v.first, v.second.size, v.second.firstOrNull()?.plus(4), v.second.drop(3).take(2), rules[k]) }
     override suspend fun places() = PLACES.map { (k, n) -> PlaceInfo(k.toLong(), n, REGIONS[k]!!, "Indonesia", 4100 - k * 500, k * 31L, SPOTS[k]!!.first, SPOTS[k]!!.second) }
-    override suspend fun search(query: String) = SearchOutcome(listOf(Chip(ChipKind.Type, "Video"), Chip(ChipKind.Place, "Bandung"), Chip(ChipKind.Date, "2026")), pick { all.isVideo(it) && all.places[it] == 1 })
+    override suspend fun search(query: String, anyPerson: Boolean): SearchOutcome {
+        val who = people.people().filter { it.name.isNotEmpty() && query.contains(it.name, true) }
+        if (who.isEmpty()) return example()
+        val sets = who.map { people.photos(it.id) }
+        return SearchOutcome(who.map { Chip(ChipKind.Person, it.name) }, pick { i -> sets.count { all.ids[i] in it }.let { if (anyPerson) it > 0 else it == sets.size } })
+    }
+    private fun example() = SearchOutcome(listOf(Chip(ChipKind.Type, "Video"), Chip(ChipKind.Place, "Bandung"), Chip(ChipKind.Date, "2026")), pick { all.isVideo(it) && all.places[it] == 1 })
     override suspend fun suggestions() = places().map { Suggestion(it.name, it.name, it.cover, it.count) } + (2026 downTo 2018).map { Suggestion("$it", "$it", it * 3L, 900) }
     override suspend fun mapTree(from: Int, to: Int) = if (from == Int.MIN_VALUE) tree else sampleTree(pick { all.days[it] in from..to })
     override suspend fun trips() = listOf(TripInfo("Yogyakarta", "", 18000, 18004, 90, 124, -7.8, 110.36), TripInfo("Bali", "", 18600, 18606, 210, 150, -8.5, 115.2), TripInfo("Lombok", "", 19100, 19106, 130, 170, -8.6, 116.4), TripInfo("Labuan Bajo", "", 20000, 20009, 340, 200, -8.49, 119.88))

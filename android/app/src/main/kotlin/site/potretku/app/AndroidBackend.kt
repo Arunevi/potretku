@@ -81,6 +81,7 @@ class AndroidBackend(private val context: Context) : Backend {
     override val version: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    override val people = AndroidPeople(context, library, images, scope, { access.value }, ::changed) { activity?.askNotifications() }
     private val scanner = MediaScanner(context, library)
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private var activity: MainActivity? = null
@@ -113,6 +114,7 @@ class AndroidBackend(private val context: Context) : Backend {
     fun detach(a: MainActivity) {
         if (activity === a) activity = null
         idle?.cancel()
+        people.leave()
     }
 
     fun permissionsChanged() {
@@ -139,18 +141,22 @@ class AndroidBackend(private val context: Context) : Backend {
 
     // --- Pemindaian ---
 
-    private suspend fun rescan() = scanning.withLock {
+    suspend fun rescan() = scanning.withLock {
         if (access.value == Access.None) return@withLock
         val start = System.nanoTime()
         val news = io { runCatching { scanner.scan(::changed) }.onFailure { Log.w(TAG, "Pemindaian gagal", it) }.getOrDefault(false) }
         Log.i(TAG, "Pemindaian ${since(start)} ms, berubah: $news")
+        people.refresh()
         if (news) {
             images.retry()
             changed()
             // Lokasi foto baru didahulukan daripada sisa gambar kecil foto lama.
             idle?.cancel()
         }
-        if (idle?.isActive != true) idle = scope.launch { background() }
+        if (idle?.isActive != true) idle = scope.launch {
+            background()
+            if (activity != null) people.glance()
+        }
     }
 
     /** Membaca lokasi, lalu menyiapkan gambar kecil semua foto. Berhenti saat aplikasi ditinggal, dan lanjut lagi nanti. */
@@ -230,10 +236,11 @@ class AndroidBackend(private val context: Context) : Backend {
         is Source.Album -> CoreSource.Album(id)
         is Source.Place -> CoreSource.Place(id)
         is Source.Photos -> CoreSource.Photos(ids)
+        is Source.Person -> CoreSource.Person(id)
     }
 
-    private fun SmartRule.core() = CoreRule(places, years, kinds)
-    private fun CoreRule.ui() = SmartRule(places, years, kinds)
+    private fun SmartRule.core() = CoreRule(places = places, years = years, kinds = kinds, people = people, anyPerson = anyPerson)
+    private fun CoreRule.ui() = SmartRule(places, years, kinds, people, anyPerson)
 
     override suspend fun photo(id: Long): PhotoInfo? = io {
         library.photo(id)?.let { p ->
@@ -265,8 +272,8 @@ class AndroidBackend(private val context: Context) : Backend {
     override suspend fun similar() = io { library.similar() }
     override suspend fun mapData() = io { context.assets.open("peta.bin").use { it.readBytes() } }
 
-    override suspend fun search(query: String): SearchOutcome = io {
-        val r = library.search(query, today().toLong())
+    override suspend fun search(query: String, anyPerson: Boolean): SearchOutcome = io {
+        val r = library.search(query, today().toLong(), anyPerson)
         SearchOutcome(r.chips.map { Chip(ChipKind.entries[it.kind.ordinal], it.label) }, Timeline.unpack(r.photos))
     }
 

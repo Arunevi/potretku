@@ -66,6 +66,15 @@ fun SettingsScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
             Group("Rapikan") {
                 ListRow("Foto mirip", sub = "Pilih yang terbaik dari jepretan beruntun", glyph = Glyph.Twins, onClick = { app.push(Route.Similar) }) { GlyphIcon(Glyph.Forward, p.ink3, 18.dp) }
             }
+            Group("Orang") {
+                val f = b.people.status.value
+                val on = b.people.enabled.value
+                ListRow("Kenali wajah", sub = "Mengelompokkan foto menurut orangnya, seluruhnya di HP ini", glyph = Glyph.Face, onClick = { b.people.enable(!on) }) { Toggle(on, b.people::enable, "Kenali wajah") }
+                if (on && f.total > 0) {
+                    ListRow(if (f.left == 0) "Pemindaian selesai" else if (f.running) "Sedang memindai" else "Belum selesai dipindai", sub = scanText(f), glyph = Glyph.People)
+                    if (f.left > 0) Box(Modifier.padding(start = 59.dp, bottom = 6.dp)) { ScanButton(app, f) }
+                }
+            }
             Group("Izin") {
                 val a = b.access.value
                 ListRow(
@@ -84,7 +93,7 @@ fun SettingsScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
             }
             Group("Tentang") {
                 ListRow("Potretku ${b.version}", sub = "Semua foto, lokasi, dan indeks tetap di HP ini. Aplikasi ini tidak memakai internet.", glyph = Glyph.Lock)
-                ListRow("Sumber data", sub = "Nama tempat dari GeoNames (CC BY 4.0). Peta dari Natural Earth. Huruf Plus Jakarta Sans (OFL).", glyph = Glyph.Info)
+                ListRow("Sumber data", sub = "Nama tempat dari GeoNames (CC BY 4.0). Peta dari Natural Earth. Huruf Plus Jakarta Sans (OFL). Pengenal wajah YuNet (MIT) dan SFace (Apache 2.0) dari OpenCV Zoo.", glyph = Glyph.Info)
             }
         }
     }

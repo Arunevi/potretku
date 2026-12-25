@@ -106,12 +106,13 @@ class Stage(val out: File, content: @Composable () -> Unit) {
 }
 
 /** Gambar contoh dari sebuah folder, tidak ikut masuk repo. */
-class SampleImages(dir: File, val count: Int) : ImageSource {
+class SampleImages(val dir: File, val count: Int) : ImageSource {
     override val tick = mutableIntStateOf(0)
     val files = dir.listFiles()!!.filter { it.extension in setOf("webp", "jpg", "png") }.sorted()
     private val raw = files.map { Image.makeFromEncoded(it.readBytes()) }
     val ratios = raw.map { it.width.toFloat() / it.height }
     private val cache = HashMap<Pair<Int, ThumbSize>, Thumb>()
+    fun picture(id: Long) = raw[file(id)]
     fun file(id: Long) = (id * 7919 % raw.size).toInt()
     private fun scaled(i: Image, short: Int): ImageBitmap {
         val k = short / minOf(i.width, i.height).toFloat()

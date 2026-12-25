@@ -79,11 +79,19 @@ sealed interface Source {
     data class Album(val id: Long) : Source
     data class Place(val id: Long) : Source
     data class Photos(val ids: List<Long>) : Source
+    data class Person(val id: Long) : Source
 }
 
 /** Aturan album pintar. Di dalam satu kelompok cukup salah satu yang cocok, antar kelompok harus semuanya. */
-data class SmartRule(val places: List<String> = emptyList(), val years: List<Int> = emptyList(), val kinds: List<String> = emptyList()) {
-    val isEmpty get() = places.isEmpty() && years.isEmpty() && kinds.isEmpty()
+data class SmartRule(
+    val places: List<String> = emptyList(),
+    val years: List<Int> = emptyList(),
+    val kinds: List<String> = emptyList(),
+    /** `PersonInfo.uid`. Berbeda dari kelompok lain, semuanya harus ada di fotonya, kecuali [anyPerson]. */
+    val people: List<String> = emptyList(),
+    val anyPerson: Boolean = false,
+) {
+    val isEmpty get() = places.isEmpty() && years.isEmpty() && kinds.isEmpty() && people.isEmpty()
 }
 
 data class TripInfo(val name: String, val region: String, val from: Int, val to: Int, val count: Int, val cover: Long, val lat: Double, val lon: Double)
@@ -137,7 +145,7 @@ data class Counts(
     val located: Int = 0,
     val pending: Int = 0,
 )
-enum class ChipKind { Date, Place, Type, Album, Text }
+enum class ChipKind { Date, Place, Type, Album, Text, Person }
 data class Chip(val kind: ChipKind, val label: String)
 data class SearchOutcome(val chips: List<Chip>, val photos: Timeline)
 data class Suggestion(val label: String, val query: String, val cover: Long, val count: Int)

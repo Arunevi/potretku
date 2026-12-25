@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -40,10 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -62,6 +66,7 @@ fun photoItems(app: AppState, ids: List<Long>, one: PhotoInfo?, timeline: Timeli
     val route = app.pages.lastOrNull { !it.leaving }?.route
     val album = (route as? Route.Grid)?.album
     val smart = app.smartAlbums
+    val person = (route as? Route.Person)?.id
     val inArchive = one?.archived ?: ((route as? Route.Grid)?.source == Source.Archive)
     val inLock = route == Route.Locked
     if (one != null) add(Overlays.Item("Tambah ke album", Glyph.Albums) { addToAlbumSheet(app, ids) })
@@ -69,6 +74,7 @@ fun photoItems(app: AppState, ids: List<Long>, one: PhotoInfo?, timeline: Timeli
         add(Overlays.Item("Keluarkan dari album ini", Glyph.Remove) { app.removeFrom(album, ids) })
         if (ids.size == 1) add(Overlays.Item("Jadikan sampul album", Glyph.Pin) { app.setCover(album, ids[0]) })
     }
+    if (person != null) addAll(personPhotoItems(app, person, app.personNames[person] ?: "", ids))
     if (one != null && !one.video && app.viewer == null) add(Overlays.Item("Edit", Glyph.Edit) { app.edit(one.id) })
     if (isNotEmpty()) add(null)
     add(Overlays.Item("Ubah tanggal", Glyph.Calendar) { dateSheet(app, ids) })
@@ -204,14 +210,22 @@ fun dateSheet(app: AppState, ids: List<Long>) = app.overlays.sheet("Ubah tanggal
 }
 
 @Composable
-private fun SearchField(hint: String, value: String, glyph: Glyph = Glyph.Search, onChange: (String) -> Unit) {
+fun SearchField(hint: String, value: String, glyph: Glyph = Glyph.Search, focus: Boolean = false, onDone: () -> Unit = {}, onChange: (String) -> Unit) {
     val p = palette
+    val here = remember { FocusRequester() }
+    if (focus) LaunchedEffect(Unit) {
+        delay(120)
+        here.requestFocus()
+    }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(23.dp)).background(p.field).padding(horizontal = 15.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         GlyphIcon(glyph, p.ink2, 20.dp)
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
             if (value.isEmpty()) Label(hint, type(15.sp, 500, p.ink3))
-            BasicTextField(value, onChange, Modifier.fillMaxWidth(), textStyle = type(15.sp, 600), singleLine = true, cursorBrush = SolidColor(p.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words))
+            BasicTextField(
+                value, onChange, Modifier.fillMaxWidth().focusRequester(here), textStyle = type(15.sp, 600), singleLine = true, cursorBrush = SolidColor(p.accent),
+                keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { onDone() },
+            )
         }
     }
 }
@@ -244,8 +258,11 @@ fun placeSheet(app: AppState, ids: List<Long>) = app.overlays.sheet("Ubah lokasi
 
 fun newAlbumSheet(app: AppState) = app.overlays.sheet("Buat album") { close ->
     ListRow("Pilih sendiri", sub = "Kamu yang menentukan foto mana saja", glyph = Glyph.Albums, tint = palette.ink, onClick = { close(); app.newAlbum() })
-    ListRow("Album pintar", sub = "Terisi otomatis menurut tempat, tahun, atau jenis", glyph = Glyph.Magic, onClick = { close(); smartSheet(app, null) })
+    ListRow("Album pintar", sub = "Terisi otomatis menurut orang, tempat, tahun, atau jenis", glyph = Glyph.Magic, onClick = { close(); smartSheet(app, null) })
 }
+
+/** Dua orang atau lebih: harus satu foto, atau cukup salah satunya. */
+val TOGETHER = listOf(false to "Ada bersama", true to "Salah satu")
 
 private val KINDS = listOf("video" to "Video", "foto" to "Foto", "favorit" to "Favorit", "tangkapan" to "Tangkapan layar", "bergerak" to "Foto bergerak")
 
@@ -256,7 +273,9 @@ fun smartSheet(app: AppState, album: AlbumInfo?) = app.overlays.sheet(if (album 
     var places by remember { mutableStateOf<List<String>>(emptyList()) }
     var years by remember { mutableStateOf<List<Int>>(emptyList()) }
     var match by remember { mutableStateOf(Timeline.Empty) }
+    var people by remember { mutableStateOf<List<PersonInfo>>(emptyList()) }
     LaunchedEffect(Unit) {
+        people = app.backend.people.people().filter { it.name.isNotEmpty() && (!it.hidden || it.uid in rule.people) }
         val all = app.backend.places()
         val countries = all.groupBy { it.country }.mapValues { e -> e.value.sumOf { it.count } }.toList().sortedByDescending { it.second }.map { it.first }
         val regions = all.groupBy { it.region }.filter { it.key.isNotEmpty() && it.value.size > 1 }.keys
@@ -267,6 +286,8 @@ fun smartSheet(app: AppState, album: AlbumInfo?) = app.overlays.sheet(if (album 
     fun <T> List<T>.flip(v: T) = if (v in this) this - v else this + v
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         SearchField("Nama, terisi otomatis kalau kosong", name, Glyph.Edit) { if (it.length <= 60) name = it }
+        ChipGroup("Orang", people, { it.uid in rule.people }, { it.name }) { rule = rule.copy(people = rule.people.flip(it.uid)) }
+        if (rule.people.size > 1) Segments(TOGETHER, rule.anyPerson, { rule = rule.copy(anyPerson = it) }, Modifier.padding(top = 10.dp))
         ChipGroup("Tempat", places, { it in rule.places }, { it }) { rule = rule.copy(places = rule.places.flip(it)) }
         ChipGroup("Tahun", years, { it in rule.years }, { "$it" }) { rule = rule.copy(years = rule.years.flip(it)) }
         ChipGroup("Jenis", KINDS, { it.first in rule.kinds }, { it.second }) { k ->
@@ -283,7 +304,8 @@ fun smartSheet(app: AppState, album: AlbumInfo?) = app.overlays.sheet(if (album 
     PillButton(if (ok) "${if (album == null) "Buat" else "Simpan"}, ${many(match.size)}" else "Buat album", {
         if (!ok) return@PillButton
         close()
-        val auto = (rule.places + rule.years.sorted().map { "$it" } + rule.kinds.mapNotNull { k -> KINDS.find { it.first == k }?.second }).joinToString(", ").take(60)
+        val who = people.filter { it.uid in rule.people }.joinToString(if (rule.anyPerson) " atau " else " dan ") { it.name }
+        val auto = (listOf(who).filter { it.isNotEmpty() } + rule.places + rule.years.sorted().map { "$it" } + rule.kinds.mapNotNull { k -> KINDS.find { it.first == k }?.second }).joinToString(", ").take(60)
         val n = name.trim().ifEmpty { auto }
         val cover = match.best()
         app.scope.launch {

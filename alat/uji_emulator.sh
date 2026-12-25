@@ -7,24 +7,7 @@ apk=$1 out=$2 jumlah=${3:-6000}
 app=site.potretku.app
 mkdir -p "$out"
 
-shot() { sleep "${2:-1.2}"; adb exec-out screencap -p > "$out/$1.png"; echo "gambar $1"; }
-tap() { adb shell input tap "$1" "$2"; }
-# Mengetuk teks yang tampil di layar, dicari lewat label aksesibilitas.
-klik() {
-  adb shell uiautomator dump /sdcard/layar.xml >/dev/null 2>&1
-  local at
-  at=$(adb shell cat /sdcard/layar.xml | python3 -c '
-import re, sys
-semua = re.findall(r"<node [^>]*>", sys.stdin.read())
-nama = r"(text|content-desc)=\"" + re.escape(sys.argv[1])
-# Yang persis sama didahulukan daripada yang hanya berawalan sama.
-for n in [n for n in semua if re.search(nama + "\"", n)] + [n for n in semua if re.search(nama, n)]:
-    if n:
-        a, b, c, d = map(int, re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n).groups())
-        print((a + c) // 2, (b + d) // 2)
-        break' "$1")
-  if [ -n "$at" ]; then adb shell input tap $at; else echo "TIDAK KETEMU: $1"; fi
-}
+. alat/layar.sh
 # Waktu per tahap di utas tampilan. Angka GPU diabaikan karena emulator menggambar dengan CPU.
 frame() {
   echo "== $1"
@@ -133,7 +116,6 @@ klik "Kembalikan semua"
 sleep 2
 klik Allow
 shot 19-dipulihkan 2
-kembali() { adb shell input keyevent BACK; sleep "${1:-1}"; }
 kembali
 klik Foto
 sleep 1

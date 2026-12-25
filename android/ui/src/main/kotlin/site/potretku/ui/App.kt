@@ -87,6 +87,13 @@ private fun viewerActions(app: AppState) = ViewerActions(
     caption = { id, text -> app.scope.launch { app.backend.setCaption(id, text) } },
     date = { dateSheet(app, listOf(it)) },
     place = { placeSheet(app, listOf(it)) },
+    faces = FaceActions(
+        app.backend.people,
+        menu = { f, at -> app.overlays.menu(at, faceItems(app, f)) },
+        open = { f -> f.person?.let { app.openPerson(it) } },
+        draw = { photo, area -> app.drawFace(photo, area) },
+        say = { text, action, run -> app.overlays.say(text, Glyph.Face, action, run) },
+    ),
 )
 
 @Composable
@@ -114,6 +121,7 @@ private fun TabHost(app: AppState, insets: PaddingValues) {
                     when (t) {
                         Tab.Photos -> GridPage(app, Source.All, insets, "Potretku", root = true, active = on && app.pages.isEmpty())
                         Tab.Places -> PlacesScreen(app, insets, on)
+                        Tab.People -> PeopleScreen(app, insets)
                         Tab.Albums -> AlbumsScreen(app, insets)
                     }
                 }
@@ -153,6 +161,8 @@ private fun PageHost(app: AppState, page: Page, content: @Composable (back: () -
             .background(bg).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) { content { page.leaving = true } }
     // Sampul terbang dari kartunya ke kepala halaman, dan kembali lagi saat ditutup.
+    val face = (page.route as? Route.Person)?.face
+    if (fly && page.landed < 1f && face != null) FlyingPortrait(app, page, face)
     val cover = (page.route as? Route.Grid)?.cover
     if (fly && page.landed < 1f && cover != null) {
         val images = app.backend.images
@@ -171,6 +181,7 @@ private fun PageHost(app: AppState, page: Page, content: @Composable (back: () -
 private fun PageContent(app: AppState, page: Page, insets: PaddingValues, back: () -> Unit) {
     when (val route = page.route) {
         is Route.Grid -> GridPage(app, route.source, insets, route.title, album = route.album, page = page, onBack = back)
+        is Route.Person -> GridPage(app, Source.Person(route.id), insets, "", person = route.id, page = page, onBack = back)
         is Route.PickFor -> PickForScreen(app, route, insets, back)
         Route.Locked -> LockedScreen(app, page, insets, back)
         Route.Similar -> SimilarScreen(app, insets, back)
@@ -178,6 +189,24 @@ private fun PageContent(app: AppState, page: Page, insets: PaddingValues, back: 
         Route.Settings -> SettingsScreen(app, insets, back)
         Route.Folders -> FoldersScreen(app, insets, back)
         Route.AllPlaces -> AllPlacesScreen(app, insets, back)
+    }
+}
+
+/** Potret terbang dari kartunya ke kepala halaman orang itu. */
+@Composable
+private fun FlyingPortrait(app: AppState, page: Page, face: FaceRef) {
+    val people = app.backend.people
+    LaunchedEffect(face) { people.portrait(face) }
+    val top = app.portraitTop
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val w = HeroPortrait.width.toPx()
+        val h = HeroPortrait.height.toPx()
+        val r = androidx.compose.ui.geometry.lerp(page.from!!, androidx.compose.ui.geometry.Rect(Offset((size.width - w) / 2, top), Size(w, h)), page.shown.coerceIn(0f, 1.02f))
+        val t = people.peek(face) ?: return@Canvas
+        drawContext.canvas.save()
+        drawContext.canvas.clipPath(archPath(r))
+        drawThumb(t, r, 0f)
+        drawContext.canvas.restore()
     }
 }
 
@@ -207,7 +236,7 @@ private fun BarBox(modifier: Modifier, insets: PaddingValues, hide: Float, wide:
     Box(
         modifier.padding(bottom = insets.calculateBottomPadding() + 12.dp).padding(horizontal = 14.dp)
             .graphicsLayer { translationY = hide * (size.height + insets.calculateBottomPadding().toPx() + 26.dp.toPx()) }
-            .widthIn(max = lerp(292.dp, 390.dp, wide.coerceIn(0f, 1.1f))).fillMaxWidth().height(BarHeight)
+            .widthIn(max = lerp(352.dp, 390.dp, wide.coerceIn(0f, 1.1f))).fillMaxWidth().height(BarHeight)
             .shadow(18.dp, shape, ambientColor = Color(0x33000000), spotColor = Color(0x40000000))
             .clip(shape).background(androidx.compose.ui.graphics.lerp(p.raised, if (p.dark) p.raised else p.ink, wide.coerceIn(0f, 1f))),
         Alignment.Center, content = content,

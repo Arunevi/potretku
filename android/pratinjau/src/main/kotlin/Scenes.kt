@@ -116,6 +116,27 @@ app.changeTheme(ThemeChoice.Dark); repeat(40) { Thread.sleep(8); s.frames(1) }; 
         app.changeTheme(ThemeChoice.Dark); run(20); s.shot("olah-9-gelap")
         s
     },
+    "orang" to {
+        val (s, app) = whole(out, images)
+        fun run(n: Int) = repeat(n) { Thread.sleep(8); s.frames(1) }
+        app.pick(Tab.People); run(40); s.shot("orang-01-tab")
+        s.drag(70f, 330f, 195f, 330f, 10, hold = 30, release = false); run(10); s.shot("orang-02-seret"); s.release(195f, 330f); run(40); s.shot("orang-03-tanya"); app.back(); run(30)
+        s.drag(195f, 330f, 195f, 330f, 1, hold = 30); run(30); s.shot("orang-04-menu"); app.back(); run(20)
+        reviewSheet(app); run(50); s.shot("orang-05-periksa")
+        s.drag(190f, 600f, 300f, 600f, 8, release = false); s.shot("orang-06-geser"); s.release(300f, 600f); run(50); s.shot("orang-07-berikut"); app.back(); run(40)
+        app.merging = emptySet(); run(10); s.tap(70f, 330f); s.tap(195f, 330f); run(30); s.shot("orang-08-gabung"); app.back(); run(20)
+        s.tap(195f, 330f); run(5); s.shot("orang-09-terbang"); run(60); s.shot("orang-10-halaman")
+        val g = app.grids.entries.first { it.key is Source.Person }.value
+        app.openViewer(g, 0, 0f, 0f, false); run(50); app.viewer!!.faces = FaceMode.Show; run(40); s.shot("orang-11-kotak")
+        app.viewer!!.showInfo(true); run(50); s.shot("orang-12-info"); app.viewer!!.showInfo(false); run(30)
+        app.viewer!!.faces = FaceMode.Draw; run(10); s.drag(120f, 300f, 260f, 470f, 8, release = false); s.shot("orang-13-gambar"); s.release(260f, 470f); run(50); s.shot("orang-14-siapa")
+        app.back(); run(30); app.back(); run(50); app.back(); run(50)
+        app.push(Route.Search); run(50); s.shot("orang-15-cari"); app.back(); run(40)
+        smartSheet(app, null); run(50); s.shot("orang-16-pintar"); app.back(); run(40)
+        app.push(Route.Settings); run(40); s.drag(200f, 700f, 200f, 300f, 6); run(60); s.shot("orang-17-atur"); app.back(); run(40)
+        app.changeTheme(ThemeChoice.Dark); run(20); s.shot("orang-18-gelap")
+        s
+    },
     "gelap" to {
         val (s, app) = whole(out, images)
         app.changeTheme(ThemeChoice.Dark); s.frames(10); s.shot("gelap-1")
