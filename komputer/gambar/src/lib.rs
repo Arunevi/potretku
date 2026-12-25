@@ -136,6 +136,19 @@ impl Gambar {
         Ok(Self { lebar: w, tinggi: h, rgb: hasil.into_vec() })
     }
 
+    /// Bagian yang dimulai dari `x`, `y`. Yang keluar dari tepi dipangkas.
+    pub fn potong(&self, x: u32, y: u32, w: u32, h: u32) -> Self {
+        let (x, y) = (x.min(self.lebar - 1), y.min(self.tinggi - 1));
+        let (w, h) = (w.clamp(1, self.lebar - x), h.clamp(1, self.tinggi - y));
+        let rgb = (y..y + h).flat_map(|b| &self.rgb[((b * self.lebar + x) * 3) as usize..][..(w * 3) as usize]).copied().collect();
+        Self { lebar: w, tinggi: h, rgb }
+    }
+
+    /// Empat byte per titik, untuk pengenal wajah.
+    pub fn rgba(&self) -> Vec<u8> {
+        self.rgb.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect()
+    }
+
     pub fn jpeg(&self, mutu: u8) -> Hasil<Vec<u8>> {
         let mut b = Vec::with_capacity(self.rgb.len() / 8);
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut b, mutu)
@@ -179,6 +192,15 @@ mod tests {
         assert_eq!(b.pas(3000, 4000), (400, 533));
         assert_eq!(b.pas(300, 200), (300, 200));
         assert_eq!(b.pas(10_000, 1000), (1600, 160));
+    }
+
+    #[test]
+    fn memotong() {
+        let g = Gambar { lebar: 4, tinggi: 3, rgb: (0..36).collect() };
+        let p = g.potong(1, 1, 2, 9);
+        assert_eq!((p.lebar, p.tinggi, p.rgb), (2, 2, vec![15, 16, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32]));
+        assert_eq!(g.potong(9, 9, 1, 1).rgb, [33, 34, 35]);
+        assert_eq!(g.potong(0, 0, 1, 1).rgba(), [0, 1, 2, 255]);
     }
 
     #[test]

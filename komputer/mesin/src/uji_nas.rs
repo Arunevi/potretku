@@ -6,7 +6,7 @@ use std::sync::Arc;
 use potretku_nas::{config::Config, files::Layout, service::Nas};
 use serde_json::{Value, json};
 
-use crate::uji::{Tanpa, jpeg, nomor, semua};
+use crate::uji::{Tanpa, foto_wajah, jpeg, nomor, semua};
 use crate::{Mesin, Sumber, layanan};
 
 struct Rumah {
@@ -265,4 +265,37 @@ fn nas_mati_lalu_dilepas() {
 fn putar_tanpa_nas(m: &Arc<Mesin>) {
     m.pindai().unwrap();
     assert!(m.putaran_nas().is_err());
+}
+
+#[test]
+fn wajah_di_foto_nas_cukup_dipindai_sekali() {
+    let r = Rumah::baru("wajah");
+    for (i, x) in [50, 350, 650].into_iter().enumerate() {
+        tulis(r.dir.join(format!("lama/2015/wajah-{i}.jpg")), &foto_wajah(x, SAMA + i as i64));
+    }
+    r.data_ulang();
+    let (a, b) = (r.komputer("mac"), r.komputer("windows"));
+    putar(&a);
+    let foto: Vec<i64> = (0..3).map(|i| nomor(&a, &format!("wajah-{i}.jpg"))).collect();
+    // Belum ada ukuran sedangnya, jadi menunggu gambarnya disiapkan.
+    a.pindai_wajah().unwrap();
+    assert_eq!(a.panggil("orang", Value::Null).unwrap()["orang"], json!([]));
+    for f in &foto {
+        a.kecil(&a.satu(*f).unwrap()).unwrap();
+    }
+    a.pindai_wajah().unwrap();
+    let o = a.panggil("orang", Value::Null).unwrap()["orang"][0].clone();
+    assert_eq!(o["ids"].as_array().unwrap().len(), 3);
+    a.panggil("orang_nama", json!({"id": o["id"], "teks": "Naya"})).unwrap();
+    putar(&a);
+    putar(&b);
+    putar(&b);
+    let lain = b.panggil("orang", Value::Null).unwrap()["orang"].clone();
+    assert_eq!((lain[0]["n"].clone(), lain[0]["uid"].clone(), lain[0]["ids"].as_array().unwrap().len()), (json!("Naya"), o["uid"].clone(), 3));
+    let sisa = b.indeks.pending_faces(99).unwrap().iter().filter(|p| foto_ini(&b, p.id).starts_with("wajah")).count();
+    assert_eq!(sisa, 0, "hasil pindai komputer pertama dipakai");
+}
+
+fn foto_ini(m: &Mesin, id: i64) -> String {
+    m.satu(id).unwrap().name
 }

@@ -89,6 +89,9 @@ impl Mesin {
         if let Some(h) = self.perintah_nas(nama, &v) {
             return h;
         }
+        if let Some(h) = self.perintah_orang(nama, &v) {
+            return h;
+        }
         let x = &self.indeks;
         let mut ubah = true;
         let h = match nama {
@@ -262,7 +265,7 @@ impl Mesin {
             "versi": k.versi.load(Relaxed), "memindai": k.memindai.load(Relaxed), "ditemukan": k.ditemukan.load(Relaxed),
             "dibaca": k.dibaca.load(Relaxed), "perlu": k.perlu_dibaca.load(Relaxed),
             "gambar": [k.gambar_selesai.load(Relaxed), k.gambar_semua.load(Relaxed)],
-            "terakhir": k.terakhir.load(Relaxed), "lembar_ke": ke, "lembar": lembar, "nas": self.nas_json(),
+            "terakhir": k.terakhir.load(Relaxed), "lembar_ke": ke, "lembar": lembar, "nas": self.nas_json(), "orang": self.orang.json(self.wajah_nyala()),
         })
     }
 

@@ -5,6 +5,7 @@
 
 pub mod layanan;
 mod nas;
+mod orang;
 mod perintah;
 mod pindai;
 mod salinan;
@@ -101,6 +102,7 @@ pub struct Mesin {
     besar: Mutex<Terakhir>,
     luar: Box<dyn Luar>,
     nas: nas::SisiNas,
+    orang: orang::SisiOrang,
 }
 
 const KECIL: Batas = Batas { pendek: 400, panjang: 1280 };
@@ -133,6 +135,7 @@ impl Mesin {
         let dikenal = indeks.located_under(nas::AWALAN)?.into_iter().map(|l| l.media_id).collect();
         let m = Arc::new(Self {
             nas: nas::SisiNas::buka(folder, dikenal)?,
+            orang: orang::SisiOrang::buka(folder)?,
             indeks,
             simpanan: simpanan::Simpanan::buka(&folder.join("gambar.db"))?,
             pengaturan,
@@ -175,6 +178,7 @@ impl Mesin {
         });
         self.pindai_nanti();
         self.jaga_nas();
+        self.jaga_orang();
     }
 
     pub fn pindai_nanti(self: &Arc<Self>) {
@@ -194,6 +198,7 @@ impl Mesin {
     fn bangunkan(&self) {
         *kunci(&self.bangun.0) = true;
         self.bangun.1.notify_all();
+        self.orang.bangunkan();
     }
 
     fn berubah(&self) {
@@ -290,7 +295,13 @@ impl Mesin {
     fn buat_kecil(&self, l: &Located, v: i64) -> Hasil<Option<Vec<u8>>> {
         if nas::dari_nas(l) {
             return match self.nas.kecil(l)? {
-                Some((g, asli)) => self.simpan_kecil(l, v, &g, asli).map(Some),
+                Some((g, asli, sedang)) => {
+                    let b = self.simpan_kecil(l, v, &g, asli)?;
+                    if let Some(g) = sedang {
+                        self.titip_wajah(l.id, g);
+                    }
+                    Ok(Some(b))
+                }
                 None => {
                     self.simpanan.simpan(l.media_id, v, None)?;
                     Ok(None)

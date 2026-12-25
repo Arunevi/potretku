@@ -493,6 +493,40 @@ impl PhotoIndex {
     }
 }
 
+/// Dipakai aplikasi komputer, yang memegang semua fotonya di memori.
+impl PhotoIndex {
+    /// Pasangan nomor orang dan nomor foto, untuk semua orang sekaligus.
+    pub fn people_photos(&self) -> Result<Vec<(i64, i64)>> {
+        let c = lock(&self.reader);
+        let mut s = c.prepare_cached(&format!(
+            "SELECT DISTINCT f.person_id, f.photo_id FROM face f JOIN photo p ON p.id = f.photo_id WHERE f.person_id IS NOT NULL AND f.dropped = 0 AND {} ORDER BY 1",
+            seen()
+        ))?;
+        Ok(s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// `uid` orang yang sudah digabung, dan `uid` orang yang sekarang mewakilinya.
+    pub fn person_aliases(&self) -> Result<Vec<(String, String)>> {
+        let c = lock(&self.reader);
+        let mut s = c.prepare_cached(
+            "WITH RECURSIVE up(uid, at, merged) AS (SELECT uid, id, merged FROM person WHERE merged IS NOT NULL
+               UNION SELECT up.uid, q.id, q.merged FROM up JOIN person q ON q.id = up.merged)
+             SELECT up.uid, q.uid FROM up JOIN person q ON q.id = up.at WHERE up.merged IS NULL",
+        )?;
+        Ok(s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Foto ini perlu dicari wajahnya.
+    pub fn needs_faces(&self, photo_id: i64) -> Result<bool> {
+        let c = lock(&self.reader);
+        let mut s = c.prepare_cached(&format!(
+            "SELECT 1 FROM photo p LEFT JOIN face_scan s ON s.photo_id = p.id WHERE p.id = ? AND {} AND (s.photo_id IS NULL OR s.modified <> p.modified OR s.model <> {MODEL})",
+            scannable()
+        ))?;
+        Ok(s.exists([photo_id])?)
+    }
+}
+
 impl PhotoIndex {
     fn change_person(&self, id: i64, sql: &str, value: impl rusqlite::ToSql) -> Result<PeopleUndo> {
         let mut c = lock(&self.writer);

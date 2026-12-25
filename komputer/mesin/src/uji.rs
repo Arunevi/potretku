@@ -166,6 +166,69 @@ fn membuang_tidak_menyentuh_file() {
     }
 }
 
+/// Foto lebar dengan satu wajah sungguhan di dalamnya. Gambar astronaut dari NASA, bebas dipakai.
+pub(crate) fn foto_wajah(x: usize, waktu: i64) -> Vec<u8> {
+    let wajah = include_bytes!("../../../core/tests/data/astronaut.rgb");
+    let mut g = Gambar { lebar: 900, tinggi: 600, rgb: vec![120; 900 * 600 * 3] };
+    for y in 0..200 {
+        let ke = ((y + 200) * 900 + x) * 3;
+        g.rgb[ke..ke + 600].copy_from_slice(&wajah[y * 600..][..600]);
+    }
+    dengan_exif(&g.jpeg(92).unwrap(), &Photo { taken_local: waktu, ..kosong() }, true)
+}
+
+#[test]
+fn orang_dikenali_dinamai_dan_diurungkan() {
+    let (_t, foto, m) = siapkan("orang");
+    for (i, x) in [100, 350, 600].into_iter().enumerate() {
+        std::fs::write(foto.join(format!("wajah-{i}.jpg")), foto_wajah(x, MEI_2024 + i as i64)).unwrap();
+    }
+    m.pindai().unwrap();
+    m.pindai_wajah().unwrap();
+    let orang = || m.panggil("orang", json!(null)).unwrap();
+    let o = orang()["orang"][0].clone();
+    let mut ids: Vec<i64> = serde_json::from_value(o["ids"].clone()).unwrap();
+    let mut mau: Vec<i64> = (0..3).map(|i| nomor(&m, &format!("wajah-{i}.jpg"))).collect();
+    ids.sort_unstable();
+    mau.sort_unstable();
+    assert_eq!((ids, orang()["orang"].as_array().unwrap().len()), (mau.clone(), 1));
+    assert_eq!(m.keadaan_json(0)["orang"]["sisa"], json!(0));
+
+    let id = o["id"].as_i64().unwrap();
+    let sebelum = m.orang_versi();
+    let u = m.panggil("orang_nama", json!({"id": id, "teks": " Naya "})).unwrap()["urung"].clone();
+    assert!(m.orang_versi() > sebelum);
+    assert_eq!(orang()["orang"][0]["n"], json!("Naya"));
+    assert_eq!(m.panggil("wajah", json!({"id": mau[0]})).unwrap()[0]["n"], json!("Naya"));
+    m.panggil("orang_urung", json!({ "id": u })).unwrap();
+    assert_eq!(orang()["orang"][0]["n"], json!(""));
+    assert!(m.panggil("orang_urung", json!({ "id": u })).is_err());
+
+    // "Ini bukan dia" untuk satu foto, lalu wajahnya diberi nama lain.
+    m.panggil("orang_nama", json!({"id": id, "teks": "Naya"})).unwrap();
+    m.panggil("orang_bukan", json!({"id": id, "ids": [mau[1]]})).unwrap();
+    m.pindai_wajah().unwrap();
+    let f = m.panggil("wajah", json!({"id": mau[1]})).unwrap()[0].clone();
+    assert_eq!(f["o"], Value::Null);
+    m.panggil("wajah_orang", json!({"id": f["id"], "teks": "Bima"})).unwrap();
+    assert_eq!(m.panggil("wajah", json!({"id": mau[1]})).unwrap()[0]["n"], json!("Bima"));
+
+    // Potretnya persegi, dan yang kedua dibaca dari simpanan.
+    let k: [f32; 4] = serde_json::from_value(f["k"].clone()).unwrap();
+    let a = potretku_core::FaceBox { x: k[0], y: k[1], w: k[2], h: k[3] };
+    let p = m.potret(mau[1], a).unwrap();
+    let g = Gambar::dari_jpeg(&p).unwrap();
+    assert!(g.lebar == g.tinggi && g.lebar > 100);
+    assert_eq!(m.potret(mau[1], a).unwrap(), p);
+
+    // Dimatikan: foto baru tidak dipindai.
+    m.panggil("wajah_nyala", json!({"ya": false})).unwrap();
+    std::fs::write(foto.join("wajah-9.jpg"), foto_wajah(200, MEI_2024 + 9)).unwrap();
+    m.pindai().unwrap();
+    m.pindai_wajah().unwrap();
+    assert_eq!(m.panggil("wajah", json!({"id": nomor(&m, "wajah-9.jpg")})).unwrap(), json!([]));
+}
+
 #[test]
 fn album_dan_catatan() {
     let (_t, _, m) = siapkan("album");

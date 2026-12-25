@@ -30,6 +30,7 @@ pub(crate) const AWALAN: &str = potretku_core::ON_NAS;
 const SIMPAN_PALING: u64 = 4 << 30;
 /// Video yang lebih besar dari ini tidak diunduh utuh hanya untuk gambar kecilnya.
 const VIDEO_PALING: u64 = 300 << 20;
+const SEDANG: Batas = Batas { pendek: 2048, panjang: 2048 };
 const JEDA: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -432,8 +433,23 @@ impl SisiNas {
         self.siap()?.open_file(&f.sha256, awal).map_err(|f| self.putus(f))
     }
 
-    /// Gambar kecil dan ukuran aslinya. `None` kalau filenya memang tidak bisa dibuka.
-    pub fn kecil(&self, l: &Located) -> Hasil<Option<(Gambar, (u32, u32))>> {
+    /// Ukuran sedang, untuk dicari wajahnya. `None` kalau belum ada yang membuatnya.
+    pub fn sedang(&self, l: &Located) -> Hasil<Option<Gambar>> {
+        if let Some(p) = self.tersimpan(l)
+            && let Ok(Ok(t)) = std::panic::catch_unwind(|| potretku_gambar::foto(&p, SEDANG))
+        {
+            return Ok(Some(t.gambar));
+        }
+        let f = self.foto(l.media_id)?;
+        if !f.thumbs.iter().any(|t| t == "medium") {
+            return Ok(None);
+        }
+        Ok(self.siap()?.thumb(&f.sha256, "medium").map_err(|f| self.putus(f))?.and_then(|b| Gambar::dari_isi(&b).ok()))
+    }
+
+    /// Gambar kecil, ukuran aslinya, dan ukuran sedangnya kalau ikut terbaca. `None` kalau filenya memang tidak
+    /// bisa dibuka.
+    pub fn kecil(&self, l: &Located) -> Hasil<Option<(Gambar, (u32, u32), Option<Gambar>)>> {
         let (f, nas) = (self.foto(l.media_id)?, self.siap()?);
         let asli = |g: &Gambar| f.width.zip(f.height).filter(|u| u.0 > 0 && u.1 > 0).unwrap_or((g.lebar, g.tinggi));
         for u in ["medium", "small"] {
@@ -441,9 +457,9 @@ impl SisiNas {
                 && let Some(b) = nas.thumb(&f.sha256, u).map_err(|f| self.putus(f))?
                 && let Ok(g) = Gambar::dari_isi(&b)
             {
-                let g = g.batasi(KECIL)?;
-                let a = asli(&g);
-                return Ok(Some((g, a)));
+                let k = g.batasi(KECIL)?;
+                let a = asli(&k);
+                return Ok(Some((k, a, (u == "medium").then_some(g))));
             }
         }
         let video = l.mime.starts_with("video/");
@@ -451,7 +467,6 @@ impl SisiNas {
             return Err("Video ini terlalu besar untuk disiapkan gambarnya.".into());
         }
         let p = self.ambil(l)?;
-        const SEDANG: Batas = Batas { pendek: 2048, panjang: 2048 };
         let buka = std::panic::catch_unwind(|| if video { potretku_gambar::video(&p, SEDANG) } else { potretku_gambar::foto(&p, SEDANG) });
         let Ok(Ok(t)) = buka else { return Ok(None) };
         // Perangkat lain tidak perlu mengunduh file aslinya lagi. Gagal mengirim tidak menghalangi apa pun.
@@ -460,7 +475,7 @@ impl SisiNas {
             nas.put_thumb(&f.sha256, "small", &t.gambar.batasi(Batas { pendek: 512, panjang: 512 })?.jpeg(80)?).map_err(terjemah)
         };
         _ = kirim();
-        Ok(Some((t.gambar.batasi(KECIL)?, t.asli)))
+        Ok(Some((t.gambar.batasi(KECIL)?, t.asli, Some(t.gambar))))
     }
 }
 
@@ -546,7 +561,10 @@ impl Mesin {
         }
         let bagi = self.indeks.share(&nas, ada);
         match &bagi {
-            Ok(true) => self.berubah(),
+            Ok(true) => {
+                self.berubah();
+                self.orang.berubah();
+            }
             Ok(false) => {}
             Err(e) => eprintln!("nas: album: {e}"),
         }

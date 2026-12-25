@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::{Galat, Hasil, Mesin, alamat, nas::dari_nas};
-use potretku_core::Located;
+use potretku_core::{FaceBox, Located};
 
 /// Mengambil file halaman web menurut namanya, misalnya `js/app.js`.
 pub type Halaman = Arc<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
@@ -52,6 +52,7 @@ pub async fn nyalakan(mesin: Arc<Mesin>, halaman: Halaman) -> Hasil<Layanan> {
         .route("/{kode}/semua", get(semua))
         .route("/{kode}/kecil/{id}", get(kecil))
         .route("/{kode}/besar/{id}", get(besar))
+        .route("/{kode}/potret/{id}/{letak}", get(potret))
         .route("/{kode}/file/{id}", get(file))
         .route("/{kode}/gerak/{id}", get(gerak))
         .route("/{kode}/lembar/{n}", get(lembar))
@@ -164,6 +165,18 @@ async fn lembar(State(s): State<Isi>, Path((kode, n)): Path<(String, i64)>) -> J
         s.sah(&kode)?;
         let b = s.kerjakan(move |m| m.lembar(n)).await?;
         Ok(kirim("image/jpeg", b.as_ref().clone(), true))
+    };
+    satukan(r.await)
+}
+
+/// Satu wajah. Letaknya empat angka per 4.096 sisi foto, dipisah garis bawah.
+async fn potret(State(s): State<Isi>, Path((kode, id, letak)): Path<(String, i64, String)>) -> Jawab {
+    let r = async {
+        s.sah(&kode)?;
+        let k: Vec<f32> = letak.split('_').filter_map(|a| a.parse::<i32>().ok()).map(|a| a as f32 / 4096.0).collect();
+        let [x, y, w, h] = k[..] else { return Err(tolak(StatusCode::BAD_REQUEST, "Letaknya tidak dikenali.")) };
+        let _g = s.giliran.acquire().await;
+        Ok(kirim("image/jpeg", s.kerjakan(move |m| m.potret(id, FaceBox { x, y, w, h })).await?, true))
     };
     satukan(r.await)
 }
