@@ -1,5 +1,5 @@
 // Semua tindakan pada foto, dipakai dari grid, penampil, menu, dan papan ketik.
-import { D, S, T, lapor, esc, angka, ukuran, isiAlbum, sampulAlbum, latar, namaTempatPanjang, muat, ubah, aturSetelan } from './data.js'
+import { D, S, T, lapor, esc, angka, ukuran, isiAlbum, sampulAlbum, latar, namaTempatPanjang, muat, ubah, aturSetelan, diNas } from './data.js'
 import { panggil } from './api.js'
 import { $, lembar, menu, pesan, tanya, saklar, pilihan, tunda } from './ui.js'
 import { ikon } from './ikon.js'
@@ -64,11 +64,17 @@ export const Aksi = {
     if (L.length) balikkan(L, 'sph', 'buang', false, jml(L) + ' dikembalikan', 'ulang')
   },
   async tuntas(L) {
+    const jauh = L.filter(diNas)
+    const teks = [
+      jauh.length < L.length && `${jauh.length ? `${jml(L.filter(f => !diNas(f)))} di komputer` : 'Filenya'} dipindah ke tempat sampah komputer, jadi masih bisa diambil lagi dari sana sebelum dikosongkan.`,
+      jauh.length &&
+        `${jauh.length < L.length ? `${jml(jauh)} di NAS` : 'Fotonya'} dipindah ke tempat sampah Potretku di NAS dan hilang dari semua perangkat. Masih bisa dikembalikan dari Pengaturan, NAS. Foto yang masih ada di HP akan dikirim lagi ke NAS.`,
+    ].filter(Boolean)
     if (
       !L.length ||
       !(await tanya({
-        judul: `Hapus ${jml(L)} dari komputer?`,
-        teks: 'Filenya dipindah ke tempat sampah komputer, jadi masih bisa diambil lagi dari sana sebelum dikosongkan.',
+        judul: `Hapus ${jml(L)} ${!jauh.length ? 'dari komputer' : jauh.length < L.length ? 'dari komputer dan NAS' : 'dari NAS'}?`,
+        teks: teks.join(' '),
         ya: 'Hapus',
         bahaya: 1,
       }))
@@ -79,10 +85,12 @@ export const Aksi = {
       await muat()
       const sisa = [
         h.hilang && `${jml({ length: h.hilang })} dipindah ke tempat sampah komputer`,
-        h.baca && `${jml({ length: h.baca })} di NAS tidak disentuh, karena foto di sana hanya dibaca`,
+        h.nas && `${jml({ length: h.nas })} dipindah ke tempat sampah NAS`,
+        h.baca && `${jml({ length: h.baca })} di disk jaringan tidak disentuh, karena foto di sana hanya dibaca`,
+        h.tolak && `${jml({ length: h.tolak })} di NAS tetap ada. ${h.alasan[0].replace(/\.$/, '')}`,
         h.gagal && `${jml({ length: h.gagal })} gagal dihapus`,
       ].filter(Boolean)
-      pesan(sisa.join('. '), { ik: h.hilang ? 'buang' : 'info', lama: h.baca || h.gagal ? 8000 : 3800 })
+      pesan(sisa.join('. '), { ik: h.hilang || h.nas ? 'buang' : 'info', lama: h.baca || h.gagal || h.tolak ? 8000 : 3800 })
     } catch (e) {
       maaf(e)
     }
@@ -304,7 +312,7 @@ export const Aksi = {
     if (f.sph)
       return menu(x, y, [
         { n: 'Kembalikan', ik: 'ulang', fn: () => Aksi.pulih(L) },
-        { n: 'Hapus dari komputer', ik: 'buang', bahaya: 1, fn: () => Aksi.tuntas(L) },
+        { n: L.every(diNas) ? 'Hapus dari NAS' : L.some(diNas) ? 'Hapus dari komputer dan NAS' : 'Hapus dari komputer', ik: 'buang', bahaya: 1, fn: () => Aksi.tuntas(L) },
       ])
     const mac = D.sistem === 'macos'
     const berkas = nama => panggil(nama, { ids: ids(L) }).catch(maaf)

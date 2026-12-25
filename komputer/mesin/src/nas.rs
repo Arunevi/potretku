@@ -2,7 +2,8 @@
 //!
 //! Foto NAS tercatat di indeks yang sama dengan foto di komputer, dengan folder yang diawali `nas:/`. Isinya baru
 //! diambil saat dibutuhkan. Foto yang juga ada di komputer ini tidak ditampilkan dua kali.
-//! Tidak ada satu pun perintah di sini yang mengubah atau menghapus foto di NAS.
+//! Satu-satunya perintah yang menyingkirkan foto di NAS adalah `buang`, dan itu pun hanya memindahkannya ke tempat
+//! sampah Potretku di sana, yang isinya masih bisa dikembalikan selama 30 hari.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
@@ -314,6 +315,38 @@ impl SisiNas {
         }
         kunci(&self.kabar).menyusun = None;
         Ok(ada)
+    }
+
+    // --- Tempat sampah di NAS ---
+
+    /// Memindahkan foto ke tempat sampah NAS. Mengembalikan yang berhasil, dan alasan untuk yang tidak.
+    pub fn buang(&self, l: &[Located]) -> Hasil<(HashSet<i64>, Vec<String>)> {
+        let mut sha = HashMap::new();
+        for l in l {
+            sha.insert(self.foto(l.media_id)?.sha256, l.media_id);
+        }
+        let r = self.siap()?.trash(&sha.keys().cloned().collect::<Vec<_>>()).map_err(|f| self.putus(f))?;
+        let hilang: HashSet<i64> = r.done.iter().filter_map(|s| sha.get(s).copied()).collect();
+        let mut c = kunci(&self.db);
+        let tx = c.transaction()?;
+        for m in &hilang {
+            tx.execute("DELETE FROM foto WHERE media = ?", [m])?;
+        }
+        tx.commit()?;
+        kunci(&self.media).retain(|m| !hilang.contains(m));
+        Ok((hilang, r.kept.into_iter().map(|k| k.why).collect()))
+    }
+
+    fn sampah(&self) -> Hasil<Value> {
+        let t = self.siap()?.trashed().map_err(|f| self.putus(f))?;
+        let isi: Vec<Value> = t.photos.into_iter().map(|t| json!({"sha": t.photo.sha256, "nama": t.photo.name, "besar": t.photo.size, "dibuang": t.at, "sampai": t.until})).collect();
+        Ok(json!({"hari": t.days, "isi": isi}))
+    }
+
+    fn pulihkan(&self, sha: &[String]) -> Hasil<Value> {
+        let r = self.siap()?.restore(sha).map_err(|f| self.putus(f))?;
+        self.bangunkan(Duration::ZERO);
+        Ok(json!({"pulih": r.done.len(), "tetap": r.kept.into_iter().map(|k| k.why).collect::<Vec<_>>()}))
     }
 
     // --- Isi file ---
@@ -725,6 +758,11 @@ impl Mesin {
                 let k = n.new_code().map_err(terjemah)?;
                 Ok(json!({"kode": k.code, "tautan": format!("{}/pasang#{}", n.address(), k.code), "detik": k.expires_in}))
             }),
+            "nas_sampah" => self.nas.sampah(),
+            "nas_pulih" => {
+                let sha: Vec<String> = v["sha"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(Into::into)).collect();
+                self.nas.pulihkan(&sha)
+            }
             // Diseret keluar jendela harus langsung ada filenya, jadi diambil sejak mulai diseret.
             "nas_ambil" => (|| {
                 let ids: Vec<i64> = v["ids"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();

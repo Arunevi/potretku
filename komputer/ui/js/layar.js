@@ -658,7 +658,7 @@ export const Halaman = {
   sampah: () =>
     halamanIsi({
       judul: () => 'Sampah',
-      sub: L => (L.length ? `${isi1(L)}. Filenya masih di foldernya, sampai kamu menghapusnya dari sini.` : 'Kosong'),
+      sub: L => (L.length ? `${isi1(L)}. Filenya masih di tempatnya, sampai kamu menghapusnya dari sini.` : 'Kosong'),
       isi: sampah,
       putar: false,
       ak: L =>

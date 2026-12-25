@@ -140,16 +140,44 @@ fn foto_nas_tampil_sekali_dan_tidak_pernah_diubah() {
     lain.kecil(&l).unwrap();
     assert!(lain.nas.tersimpan(&l).is_none(), "gambar kecilnya sudah ada di NAS, jadi file aslinya tidak diunduh");
 
-    // Salinan keluar sama persis dengan aslinya, dan menghapus dari sini ditolak.
+    // Salinan keluar sama persis dengan aslinya, dan membuang hanya memberi tanda di sini.
     let ke = r.dir.join("keluar");
     std::fs::create_dir(&ke).unwrap();
     m.panggil("salin", json!({"ids": [baru], "tujuan": ke, "ukuran": "asli", "tanpa_lokasi": false})).unwrap();
     assert_eq!(std::fs::read(ke.join("IMG_1.jpg")).unwrap(), std::fs::read(r.dir.join("baru/2026/12/IMG_1.jpg")).unwrap());
     m.panggil("buang", json!({"ids": [baru], "ya": true})).unwrap();
-    assert_eq!(m.panggil("hapus", json!({"ids": [baru]})).unwrap(), json!({"hilang": 0, "gagal": 0, "baca": 1}));
     putar(&m);
     assert!(m.satu(baru).unwrap().trashed, "tetap di Sampah setelah disusun ulang");
     assert!((semua_file(&r.dir.join("baru")), semua_file(&r.dir.join("lama"))) == sebelum, "isi NAS tidak boleh berubah");
+}
+
+#[test]
+fn hapus_di_nas_lewat_tempat_sampah() {
+    let r = Rumah::baru("sampah");
+    let sebelum = (semua_file(&r.dir.join("baru")), semua_file(&r.dir.join("lama")));
+    let (m, lain) = (r.komputer("mac"), r.komputer("windows"));
+    putar(&m);
+    putar(&lain);
+    let semula = nama(&m);
+    let (baru, lama) = (nomor(&m, "IMG_1.jpg"), nomor(&m, "keluarga.jpg"));
+    assert!(m.panggil("hapus", json!({"ids": [baru]})).is_err(), "harus dibuang dulu");
+    m.panggil("buang", json!({"ids": [baru, lama], "ya": true})).unwrap();
+    let h = m.panggil("hapus", json!({"ids": [baru, lama]})).unwrap();
+    assert_eq!((&h["nas"], &h["tolak"], &h["hilang"]), (&json!(1), &json!(1), &json!(0)));
+    assert!(h["alasan"][0].as_str().unwrap().contains("hanya dibaca"));
+    assert!(!nama(&m).contains(&"IMG_1.jpg".to_string()) && nama(&m).contains(&"keluarga.jpg".to_string()));
+    assert!(semua_file(&r.dir.join("lama")) == sebelum.1, "foto lama tidak pernah disentuh");
+    putar(&lain);
+    assert!(!nama(&lain).contains(&"IMG_1.jpg".to_string()));
+
+    let s = lain.panggil("nas_sampah", Value::Null).unwrap();
+    assert_eq!((&s["hari"], s["isi"].as_array().unwrap().len(), &s["isi"][0]["nama"]), (&json!(30), 1, &json!("IMG_1.jpg")));
+    assert_eq!(lain.panggil("nas_pulih", json!({"sha": [s["isi"][0]["sha"]]})).unwrap()["pulih"], json!(1));
+    assert!(semua_file(&r.dir.join("baru")) == sebelum.0, "kembali persis seperti semula");
+    putar(&m);
+    putar(&lain);
+    assert_eq!((nama(&m), nama(&lain)), (semula.clone(), semula));
+    assert!(!m.satu(nomor(&m, "IMG_1.jpg")).unwrap().trashed, "tidak kembali ke Sampah");
 }
 
 #[test]

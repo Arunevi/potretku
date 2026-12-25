@@ -335,13 +335,15 @@ impl Mesin {
         Ok(json!(teks))
     }
 
-    /// Memindahkan file ke Tong Sampah komputer. Disk jaringan tidak punya tong sampah, jadi ditolak.
+    /// Memindahkan file ke Tong Sampah komputer, dan foto NAS ke tempat sampah Potretku di NAS. Disk jaringan
+    /// tidak punya tong sampah, jadi ditolak.
     fn hapus(&self, ids: &[i64]) -> Hasil<Value> {
         let l = self.indeks.located(ids)?;
         if l.iter().any(|l| !l.trashed) {
             return Err("Hanya foto yang sudah ada di Sampah yang bisa dihapus.".into());
         }
-        let (tetap, boleh): (Vec<Located>, Vec<Located>) = l.into_iter().partition(|l| dari_nas(l) || di_jaringan(Path::new(&l.path)));
+        let (jauh, l): (Vec<Located>, Vec<Located>) = l.into_iter().partition(dari_nas);
+        let (tetap, boleh): (Vec<Located>, Vec<Located>) = l.into_iter().partition(|l| di_jaringan(Path::new(&l.path)));
         let mut gagal = 0;
         let mut hilang = std::collections::HashSet::new();
         for l in &boleh {
@@ -352,11 +354,26 @@ impl Mesin {
                 gagal += 1;
             }
         }
+        let lokal = hilang.len();
+        let (mut di_nas, mut alasan) = (0, vec![]);
+        if !jauh.is_empty() {
+            match self.nas.buang(&jauh) {
+                Ok((h, a)) => {
+                    di_nas = h.len();
+                    alasan = a;
+                    hilang.extend(h);
+                }
+                Err(e) => alasan = vec![e.0; jauh.len()],
+            }
+        }
+        let tolak = alasan.len();
+        alasan.sort();
+        alasan.dedup();
         if !hilang.is_empty() {
             let sisa = self.indeks.located_under("")?.into_iter().map(|l| l.media_id).filter(|m| !hilang.contains(m)).collect();
             self.indeks.retain(sisa)?;
         }
-        Ok(json!({ "hilang": hilang.len(), "gagal": gagal, "baca": tetap.len() }))
+        Ok(json!({ "hilang": lokal, "gagal": gagal, "baca": tetap.len(), "nas": di_nas, "tolak": tolak, "alasan": alasan }))
     }
 }
 

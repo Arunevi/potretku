@@ -4,7 +4,7 @@ HP, komputer, dan layanan NAS Potretku memakai aturan ini. Bentuk datanya ada sa
 
 ## Janji yang tidak boleh dilanggar
 
-1. **File yang sudah ada di NAS tidak pernah ditimpa, dipindah, diganti nama, atau dihapus.** Nama yang bentrok mendapat akhiran, misalnya `IMG_1 (2).jpg`.
+1. **File yang sudah ada di NAS tidak pernah ditimpa atau diganti isinya.** Nama yang bentrok mendapat akhiran, misalnya `IMG_1 (2).jpg`. Satu-satunya yang menyingkirkan foto adalah [tempat sampah](#tempat-sampah): hanya atas perintah pengguna, hanya foto di folder tujuan, dan masih bisa dikembalikan selama 30 hari.
 2. **Folder foto lama hanya dibaca.** Layanan hanya menulis di folder tujuan dan folder datanya sendiri.
 3. **Foto baru disebut aman setelah NAS membaca ulang filenya dari disk dan SHA-256-nya cocok.**
 4. **Tidak ada perintah yang membuat HP menghapus foto.**
@@ -98,6 +98,21 @@ File disimpan di `<tujuan>/<tahun>/<bulan>/<nama asli>` menurut `taken`. Susunan
 - Isinya mencakup foto kiriman **dan** foto di folder lama. `files[].root` bernilai `new` untuk folder tujuan, atau nama folder lamanya. Foto lama baru muncul setelah SHA-256-nya dihitung. `Status.scan` menunjukkan kemajuannya.
 - **NAS tidak membuat gambar kecil**, karena prosesornya lemah dan tidak bisa membuka HEIC. HP atau komputer membuatnya lalu mengirimnya dengan `PUT`. `small` bersisi terpanjang 512 piksel, `medium` 2.048 piksel, sudah tegak, tanpa EXIF, paling besar 4 MB.
 
+## Tempat sampah
+
+| Alamat | Isi | Jawaban |
+|---|---|---|
+| `POST /v1/trash` | `{"photos": ["<sha256>", …]}`, paling banyak 500 | `{"done": ["<sha256>"], "kept": [{"sha256":…, "why":…}]}` |
+| `GET /v1/trash` | | `{"days": 30, "photos": [{"at":…, "until":…, "photo": NasPhoto}]}` |
+| `POST /v1/trash/restore` | sama seperti `POST /v1/trash` | sama seperti `POST /v1/trash` |
+
+- **Hanya foto di folder tujuan.** Foto yang salah satu salinannya ada di folder lama ditolak dan masuk `kept`, karena folder itu hanya dibaca.
+- Filenya dipindah ke `<tujuan>/.potretku/sampah/<sha256>/<letak asalnya>`, bukan disalin atau dihapus. Kalau layanannya rusak pun, fotonya masih bisa diambil dari sana dengan File Station.
+- Foto di tempat sampah berstatus `gone` di daftar foto, dan **tidak** disebut ada oleh `photos/check`. Jadi HP tidak pernah menganggapnya aman.
+- **Kalau fotonya masih ada di HP, HP mengirimnya lagi.** `POST /v1/uploads` untuk foto yang ada di tempat sampah langsung mengembalikannya ke tempat semula tanpa mengirim ulang. Untuk benar-benar menyingkirkan foto, hapus juga dari HP.
+- `restore` memeriksa SHA-256-nya dulu, lalu memasang filenya di letak asalnya. Kalau nama itu sudah dipakai, fotonya mendapat akhiran.
+- Isinya dihapus selamanya setelah `POTRETKU_SAMPAH_HARI` hari, 30 kalau tidak diatur. `0` berarti tidak pernah. Tidak ada perintah untuk mengosongkannya lebih cepat.
+
 ## Album, favorit, dan catatan lain
 
 | Alamat | Isi | Jawaban |
@@ -132,5 +147,4 @@ Tiap perangkat mengelompokkan wajahnya sendiri. `person_faces` memberi tahu pera
 
 ## Yang sengaja belum ada
 
-- **Menghapus di NAS.** Rancangannya lewat tempat sampah Potretku selama 30 hari. Belum dibuat, karena NAS belum punya cadangan.
 - **Lebih dari satu pemilik.** Kolom `owner` sudah ada di setiap perangkat dan foto, dan sekarang selalu `0`.

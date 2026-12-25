@@ -21,7 +21,7 @@ Di **Android**, lengkap dengan **sync ke NAS sendiri**:
 Di **Mac dan Windows**, tampilannya sama dengan menu di samping:
 
 - Membaca folder mana pun di komputer, termasuk folder NAS yang dibuka lewat Finder atau Explorer. File aslinya hanya dibaca.
-- Tersambung ke layanan NAS Potretku: foto baru dan foto lama tampil bersama foto di komputer, tanpa dobel. Isinya baru diambil saat dibuka, dan foto di NAS tidak pernah diubah atau dihapus.
+- Tersambung ke layanan NAS Potretku: foto baru dan foto lama tampil bersama foto di komputer, tanpa dobel. Isinya baru diambil saat dibuka, dan foto lama di NAS tidak pernah diubah atau dihapus.
 - Album, favorit, arsip, keterangan, tanggal, dan lokasi sama di semua perangkat yang tersambung ke NAS itu.
 - Hampir semuanya bisa dengan keyboard. Tekan `?` untuk melihat pintasannya.
 - Foto diseret keluar jendela untuk menyalinnya, dan folder diseret masuk untuk menambahkannya.
