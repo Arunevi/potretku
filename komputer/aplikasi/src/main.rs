@@ -130,6 +130,9 @@ impl Pusat {
                 let (p, s) = (j.inner_position().map_err(galat)?, j.scale_factor().map_err(galat)?);
                 Ok(json!([p.x, p.y, s]))
             }),
+            // Hasil sebelumnya belum diambil pemanggilnya.
+            #[cfg(feature = "uji")]
+            "uji_menunggu" => Ok(json!(std::path::Path::new(&std::env::var("POTRETKU_HASIL").unwrap()).exists())),
             #[cfg(feature = "uji")]
             "uji_hasil" => {
                 std::fs::write(std::env::var("POTRETKU_HASIL").unwrap(), v.to_string()).unwrap();

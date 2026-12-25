@@ -26,13 +26,12 @@
     H.potret = nama
     await lapor(false)
     // Pemanggilnya memotret layar, lalu menghapus file hasilnya.
-    await tidur(3500)
+    await tunggu('pemotret', async () => !(await api('uji_menunggu')), 180)
   }
   /** Letak tengah satu petak foto di layar komputer, dan nama filenya. */
   const letak = async () => {
     const [x, y, skala] = await api('uji_letak')
-    const e = document.querySelector('.g-isi .k .kg')
-    const r = e.getBoundingClientRect()
+    const r = [...document.querySelectorAll('.g-isi .k .kg')].map(e => e.getBoundingClientRect()).find(r => r.top > 90 && r.bottom < innerHeight)
     return { x: x + (r.x + r.width / 2) * skala, y: y + (r.y + r.height / 2) * skala, skala }
   }
   const langkah = async (nama, f) => {
@@ -150,10 +149,9 @@
         g.gulir.scrollTop = 300
         await tidur(600)
         H.letak = await letak()
+        // Pemanggilnya menyeret petak itu ke jendela folder, lalu memotretnya.
         await potret('seret')
         delete H.letak
-        // Pemanggilnya menyeret petak itu ke jendela folder.
-        await tidur(9000)
         g.gulir.scrollTop = 0
         P.Pilih.kosong()
       })

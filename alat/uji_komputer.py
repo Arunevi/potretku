@@ -149,9 +149,11 @@ def jalankan(apl, uji, lingkungan, gambar, awal, batas, dibuka_pemasang=None):
             jendela_folder(tujuan, 800, 60, 220, 600)
             time.sleep(1.5)
             s = l["skala"] if MAC else 1
-            seret((l["x"] / s, l["y"] / s), (910, 420))
+            seret_dari = (l["x"] / s, l["y"] / s)
+            seret(seret_dari, (910, 420))
             time.sleep(2)
-            print("\n== Diseret ke folder lain:", [f"{f.name} {f.stat().st_size}" for f in tujuan.iterdir()] or "TIDAK ADA YANG SAMPAI")
+            diseret = [f"{f.name} {f.stat().st_size}" for f in tujuan.iterdir() if not f.name.startswith(".")]
+            print("\n== Diseret ke folder lain:", diseret or "TIDAK ADA YANG SAMPAI", f"dari {seret_dari}")
         potret(str(gambar / f"{awal}-{h['potret']}.png"))
         hasil.unlink()
     potret(str(gambar / f"{awal}-macet.png"))
