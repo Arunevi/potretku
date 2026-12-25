@@ -1,0 +1,9 @@
+[package]
+name = "potretku-sync"
+version.workspace = true
+edition.workspace = true
+description = "Bahasa bersama antara HP, komputer, dan NAS Potretku"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
