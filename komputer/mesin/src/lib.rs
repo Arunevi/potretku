@@ -192,6 +192,22 @@ impl Mesin {
         self.keadaan.versi.fetch_add(1, Relaxed);
     }
 
+    /// File asli foto-foto ini, untuk diseret, disalin, atau dibuka aplikasi lain.
+    pub fn berkas(self: &Arc<Self>, ids: &[i64]) -> Hasil<Vec<PathBuf>> {
+        let l: Vec<_> = self.indeks.located(ids)?.iter().map(alamat).collect();
+        if l.is_empty() || l.iter().any(|a| !a.exists()) {
+            return Err("File aslinya sedang tidak terjangkau.".into());
+        }
+        Ok(l)
+    }
+
+    /// Gambar yang menempel di penunjuk selama foto diseret keluar.
+    pub fn gambar_seret(self: &Arc<Self>, id: i64) -> Hasil<Vec<u8>> {
+        let g = potretku_gambar::Gambar::dari_jpeg(&self.kecil(&self.satu(id)?)?)?;
+        let s = 120.0 / g.lebar.max(g.tinggi) as f64;
+        g.ubah_ukuran((g.lebar as f64 * s) as u32, (g.tinggi as f64 * s) as u32)?.jpeg(85).map_err(Into::into)
+    }
+
     pub fn sumber(&self) -> Vec<Sumber> {
         kunci(&self.sumber).clone()
     }
