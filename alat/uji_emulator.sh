@@ -125,9 +125,7 @@ klik Album
 sleep 1
 klik Sampah
 sleep 1.5
-adb shell input swipe $((W / 4)) $((H / 4)) $((W / 4)) $((H / 4)) 700
-sleep 1
-klik Pulihkan
+klik "Kembalikan semua"
 sleep 2
 klik Allow
 shot 19-dipulihkan 2
@@ -146,7 +144,7 @@ shot 30-lompat 1.5
 kembali
 adb shell input swipe $X $((H * 7 / 10)) $X $((H * 3 / 10)) 400
 sleep 1.5
-tap $((W / 5)) $((H / 2))
+tap $((W / 3)) $((H * 62 / 100))
 sleep 1.5
 klik Edit
 sleep 2.5
