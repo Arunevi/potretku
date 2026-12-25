@@ -170,10 +170,10 @@ app.changeTheme(ThemeChoice.Dark); repeat(40) { Thread.sleep(8); s.frames(1) }; 
         val f = app.backend.syncer as FakeSyncer
         f.ready(); f.view.value = f.view.value.copy(status = SyncStatus.Done, queued = 0); f.far = (2L..4000L step 3).toSet()
         (app.backend.revision as androidx.compose.runtime.MutableIntState).intValue++; s.frames(60); s.shot("nas-1-foto")
-        s.tap(80f, 390f); s.frames(40); s.drag(200f, 500f, 200f, 250f, 8); s.frames(40); s.drag(200f, 700f, 200f, 450f, 8); s.frames(40); s.shot("nas-2-info"); app.back(); s.frames(40); app.back(); s.frames(40)
+        s.tap(238f, 390f); s.frames(40); s.drag(200f, 500f, 200f, 250f, 8); s.frames(40); s.drag(200f, 700f, 200f, 450f, 8); s.frames(40); s.shot("nas-2-info"); app.back(); s.frames(40); app.back(); s.frames(40)
         val far = f.far.first()
         app.trash(listOf(far, 1L)); s.frames(50); s.shot("nas-3-tanya")
-        check(1L in (app.backend as FakeBackend).trashed && f.gone.isEmpty()) { "Foto NAS dibuang sebelum disetujui" }
+        check(1L !in (app.backend as FakeBackend).trashed && f.gone.isEmpty()) { "Foto dibuang sebelum disetujui" }
         app.back(); s.frames(40)
         app.push(Route.Sync); s.frames(50); s.drag(200f, 760f, 200f, 100f, 12, hold = 1); s.frames(60); s.drag(200f, 760f, 200f, 100f, 12, hold = 1); s.frames(90); s.shot("nas-4-atur")
         nasTrashSheet(app); s.frames(60); s.shot("nas-5-sampah")
