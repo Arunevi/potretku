@@ -26,6 +26,9 @@ class Timeline(
     fun isFavorite(i: Int) = flags[i].toInt() and FLAG_FAVORITE != 0
     fun isMotion(i: Int) = flags[i].toInt() and FLAG_MOTION != 0
 
+    /** Masih menunggu dikirim ke NAS. */
+    fun isWaiting(i: Int) = flags[i].toInt() and FLAG_WAITING != 0
+
     /** Sampul yang enak dilihat: favorit dulu, lalu foto biasa. */
     fun best(): Long? = if (isEmpty) null else ids[ids.indices.firstOrNull { isFavorite(it) } ?: ids.indices.firstOrNull { !isVideo(it) } ?: 0]
 
@@ -45,6 +48,7 @@ class Timeline(
         const val FLAG_FAVORITE = 2
         const val FLAG_MOTION = 4
         const val FLAG_GIF = 8
+        const val FLAG_WAITING = 16
         val Empty = Timeline(LongArray(0), LongArray(0), IntArray(0), IntArray(0), IntArray(0), IntArray(0), FloatArray(0), ByteArray(0))
 
         fun unpack(bytes: ByteArray): Timeline {
@@ -125,6 +129,8 @@ data class PhotoInfo(
     val archived: Boolean = false,
     val locked: Boolean = false,
     val caption: String? = null,
+    /** Letaknya di NAS. Kosong kalau masih di antrean, null kalau tidak ikut dikirim. */
+    val nas: String? = null,
 )
 
 data class FolderInfo(val id: Long, val name: String, val path: String, val count: Int, val cover: Long, val hidden: Boolean)

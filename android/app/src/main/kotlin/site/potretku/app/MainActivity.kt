@@ -3,6 +3,7 @@ package site.potretku.app
 import android.Manifest
 import android.content.Intent
 import android.content.IntentSender
+import android.content.pm.PackageManager
 import android.app.KeyguardManager
 import android.graphics.Color
 import android.hardware.biometrics.BiometricManager.Authenticators
@@ -60,6 +61,7 @@ class MainActivity : ComponentActivity() {
         if (result.isNotEmpty() && result.values.none { it } && Permissions.wanted().none(::shouldShowRequestPermissionRationale)) openSettings()
     }
 
+    /** Ditolak pun kiriman tetap jalan, hanya tanpa notifikasi kemajuan. */
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,7 +102,19 @@ class MainActivity : ComponentActivity() {
             }
             PotretkuApp(app, jakarta, animationsOff(), WindowInsets.safeDrawing.asPaddingValues())
         }
+        if (savedInstanceState == null) opened(intent)
         if (savedInstanceState == null && !Permissions.canRead(this)) permission.launch(Permissions.wanted())
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        opened(intent)
+    }
+
+    /** Dibuka dari kode QR di NAS, atau dari notifikasi kiriman. */
+    private fun opened(i: Intent) {
+        backend.syncer.openLink(i.data)
+        if (i.getBooleanExtra(OPEN_SYNC, false)) backend.syncer.showPage.value = true
     }
 
     override fun onStart() {
@@ -115,9 +129,8 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    /** Ditolak pun tidak apa-apa, pemindaiannya tetap jalan tanpa pemberitahuan. */
     fun askNotifications() {
-        if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     fun askPermission() = permission.launch(Permissions.wanted())
@@ -158,5 +171,9 @@ class MainActivity : ComponentActivity() {
         val now = display.mode
         val best = display.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
         window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+    }
+
+    companion object {
+        const val OPEN_SYNC = "sync"
     }
 }

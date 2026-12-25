@@ -17,7 +17,7 @@ android {
         applicationId = "site.potretku.app"
         minSdk = 30
         targetSdk = 36
-        versionName = "0.2.0"
+        versionName = "0.3.0"
         providers.gradleProperty("versi").orNull?.let { versionName = it }
         // Dihitung dari nama versi, jadi selalu naik. Rumusnya sama dengan alat/buat_daftar_versi.py.
         versionCode = versionName!!.split(".").fold(0) { n, s -> n * 100 + s.toInt() }

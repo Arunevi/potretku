@@ -268,6 +268,7 @@ private fun Header(app: AppState, grid: GridState, insets: PaddingValues, title:
             } else if (root) {
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f).press("Ke paling atas", scale = 0.98f) { grid.toTop() }) { RollingLabel(month ?: "Potretku", style = type(25.sp, 800)) }
+                SyncButton(app)
                 RoundButton(Glyph.Search, "Cari", { app.push(Route.Search) })
                 MenuButton("Menu") { at ->
                     app.overlays.menu(

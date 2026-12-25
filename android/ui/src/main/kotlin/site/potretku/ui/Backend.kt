@@ -31,6 +31,7 @@ interface Backend {
     val version: String
     val people: PeopleBackend
     val updater: Updater
+    val syncer: Syncer
 
     fun today(): Int
 

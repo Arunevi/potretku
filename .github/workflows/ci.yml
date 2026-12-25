@@ -80,6 +80,11 @@ jobs:
       - uses: actions/checkout@v5
       - run: docker build -q -f nas/Dockerfile -t potretku-nas .
       - run: alat/uji_image_nas.sh potretku-nas
+      - run: docker cp "$(docker create potretku-nas)":/potretku-nas .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nas
+          path: potretku-nas
 
   apk:
     name: Aplikasi Android
@@ -140,24 +145,7 @@ jobs:
         with:
           name: uji-baru
           path: apk-baru
-      - name: Nyalakan emulator
-        run: |
-          sudo chmod 666 /dev/kvm
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          echo "$PATH" | tr ':' '\n' | grep "$ANDROID_HOME" >> "$GITHUB_PATH"
-          python3 -m pip install --quiet pillow
-          (yes || true) | sdkmanager --install emulator "system-images;android-35;google_apis;x86_64" > /dev/null
-          export ANDROID_AVD_HOME="$HOME/.android/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n uji -k "system-images;android-35;google_apis;x86_64" -d pixel_6
-          echo "disk.dataPartition.size=6G" >> "$ANDROID_AVD_HOME/uji.avd/config.ini"
-          nohup emulator -avd uji -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 < /dev/null &
-          for i in $(seq 90); do
-            [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && { echo "menyala setelah $((i * 3)) detik"; exit 0; }
-            sleep 3
-          done
-          tail -40 emulator.log; adb devices
-          exit 1
+      - run: alat/nyalakan_emulator.sh
       - name: Pakai aplikasinya dengan ribuan foto
         run: alat/uji_emulator.sh "$(ls apk/*.apk | head -1)" hasil 6000
       - name: Perbarui dari dalam aplikasi
@@ -171,4 +159,29 @@ jobs:
         if: always()
         with:
           name: gambar-emulator
+          path: hasil
+
+  sync:
+    name: Uji sync ke NAS tiruan
+    needs: [apk, nas]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: uji
+          path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: nas
+      - run: alat/nyalakan_emulator.sh
+      - name: Kirim foto sambil jaringannya diganggu
+        run: chmod +x potretku-nas && alat/uji_sync.sh "$(ls apk/*.apk | head -1)" potretku-nas hasil
+      - name: Lembar gambar
+        if: always()
+        run: python3 alat/lembar_gambar.py hasil
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gambar-sync
           path: hasil

@@ -33,6 +33,7 @@ sealed interface Route {
     data object Similar : Route
     data object Search : Route
     data object Settings : Route
+    data object Sync : Route
     data object Folders : Route
     data object AllPlaces : Route
 }
@@ -155,6 +156,16 @@ class AppState(val backend: Backend, val scope: CoroutineScope) {
         pages += Page(r, from?.takeIf { it.width > 1f && ((r as? Route.Grid)?.cover != null || r is Route.Person) })
     }
 
+    /** Dibuka dari kode QR atau notifikasi, jadi foto yang sedang tampil ditutup dulu. Editan yang belum disimpan tidak diganggu. */
+    fun openSync() {
+        overlays.back()
+        if (editing == null) {
+            story = null
+            viewer = null
+        }
+        if (pages.lastOrNull { !it.leaving }?.route != Route.Sync) push(Route.Sync)
+    }
+
     /** Gerakan Kembali dari tepi layar, 0 sampai 1. Halaman teratas ikut bergeser. */
     fun backGesture(p: Float) {
         val covered = overlays.sheets.any { !it.leaving } || overlays.menu != null || viewer != null || story != null || editing != null || selection.active
@@ -273,9 +284,11 @@ class AppState(val backend: Backend, val scope: CoroutineScope) {
     }
 
     fun trash(ids: List<Long>) = scope.launch {
+        val safe = backend.syncer.safeCount(ids)
         if (!backend.trash(ids)) return@launch
         selection.clear()
-        overlays.say("${many(ids.size)} masuk sampah, bisa dipulihkan 30 hari", Glyph.Trash, "Urungkan") { scope.launch { backend.restore(ids) } }
+        val kept = if (safe == ids.size) ". Salinan di NAS tetap ada." else ""
+        overlays.say("${many(ids.size)} masuk sampah, bisa dipulihkan 30 hari$kept", Glyph.Trash, "Urungkan") { scope.launch { backend.restore(ids) } }
     }
 
     fun restore(ids: List<Long>) = scope.launch {

@@ -87,6 +87,7 @@ class AndroidBackend(private val context: Context) : Backend {
     private var activity: MainActivity? = null
     private var idle: Job? = null
     private val scanning = Mutex()
+    override val syncer: AndroidSyncer = AndroidSyncer(context, library, scope, { access.value }, { locationAccess.value }, { rescan() }, { revision.intValue++ })
 
     init {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -110,12 +111,14 @@ class AndroidBackend(private val context: Context) : Backend {
         activity = a
         requests.trySend(Unit)
         updater.checkQuietly()
+        syncer.attach(a)
     }
 
     fun detach(a: MainActivity) {
         if (activity === a) activity = null
         idle?.cancel()
         people.leave()
+        syncer.detach(a)
     }
 
     fun permissionsChanged() {
@@ -129,6 +132,7 @@ class AndroidBackend(private val context: Context) : Backend {
                 if (place && !locationAccess.value) library.resetMeta()
             }
             locationAccess.value = place
+            syncer.conditionsChanged()
             images.retry()
             requests.trySend(Unit)
         }
@@ -142,7 +146,7 @@ class AndroidBackend(private val context: Context) : Backend {
 
     // --- Pemindaian ---
 
-    suspend fun rescan() = scanning.withLock {
+    suspend fun rescan(): Unit = scanning.withLock {
         if (access.value == Access.None) return@withLock
         val start = System.nanoTime()
         val news = io { runCatching { scanner.scan(::changed) }.onFailure { Log.w(TAG, "Pemindaian gagal", it) }.getOrDefault(false) }
@@ -153,8 +157,11 @@ class AndroidBackend(private val context: Context) : Backend {
             changed()
             // Lokasi foto baru didahulukan daripada sisa gambar kecil foto lama.
             idle?.cancel()
+            syncer.refresh()
+            syncer.kick()
         }
-        if (idle?.isActive != true) idle = scope.launch {
+        // Saat dibangunkan untuk mengirim foto atau mencari wajah, gambar kecil menunggu sampai Potretku dibuka.
+        if (idle?.isActive != true && activity != null) idle = scope.launch {
             background()
             if (activity != null) people.glance()
         }
@@ -249,7 +256,7 @@ class AndroidBackend(private val context: Context) : Backend {
             PhotoInfo(
                 p.id, p.name, p.path, p.folder, p.mime, p.size, p.width, p.height, p.durationMs, p.takenLocal, p.video, p.favorite, p.motion, p.lat, p.lon,
                 p.place, p.region, p.country, p.camera, p.lens,
-                listOfNotNull(p.fNumber?.let { "f/${one(it)}" }, p.exposure, p.iso?.let { "ISO $it" }, p.focalMm?.let { "${one(it)} mm" }), p.albumIds.zip(p.albums), p.archived, p.locked, p.caption,
+                listOfNotNull(p.fNumber?.let { "f/${one(it)}" }, p.exposure, p.iso?.let { "ISO $it" }, p.focalMm?.let { "${one(it)} mm" }), p.albumIds.zip(p.albums), p.archived, p.locked, p.caption, library.syncPlace(id),
             )
         }
     }

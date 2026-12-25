@@ -415,6 +415,7 @@ private fun InfoPanel(state: ViewerState, info: PhotoInfo?, faces: List<PhotoFac
                 )
                 if (info.camera != null) ListRow(info.camera, glyph = Glyph.Camera, sub = info.exposure.joinToString("  ·  ").ifEmpty { null })
                 ListRow(info.folder, glyph = Glyph.Folder, sub = info.path)
+                if (info.nas != null) ListRow(if (info.nas.isEmpty()) "Menunggu dikirim ke NAS" else "Aman di NAS", glyph = if (info.nas.isEmpty()) Glyph.Cloud else Glyph.Safe, sub = info.nas.ifEmpty { null })
                 val region = listOfNotNull(info.region, info.country).filter { it.isNotEmpty() && it != info.place }.joinToString(", ").ifEmpty { null }
                 ListRow(info.place ?: "Belum ada lokasi", sub = region, glyph = Glyph.Places, onClick = { actions.place(info.id) }) { Label(if (info.place == null) "Tambah" else "Ubah", type(13.sp, 700, p.accent)) }
                 if (info.lat != null && info.lon != null) MiniMap(map, info.lat, info.lon, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(130.dp).press("Buka di peta", scale = 0.98f) { actions.showOnMap(info) }.clip(RoundedCornerShape(20.dp)))

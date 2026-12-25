@@ -56,6 +56,13 @@ fun PotretkuApp(app: AppState, font: FontFamily, systemReduceMotion: Boolean, in
             if (before != b.version) b.putSetting("versi", b.version)
             if (before != null && before != b.version) app.overlays.say("Potretku sekarang versi ${b.version}", Glyph.Check)
         }
+        // Kode QR dari NAS dibuka lewat kamera HP.
+        val offer = b.syncer.offer.value
+        val asked = b.syncer.showPage.value
+        LaunchedEffect(offer, asked) {
+            if (offer != null || asked) app.openSync()
+            b.syncer.showPage.value = false
+        }
         Box(Modifier.fillMaxSize().background(palette.background)) {
             TabHost(app, insets)
             BottomBar(app, insets, Modifier.align(Alignment.BottomCenter))
@@ -193,6 +200,7 @@ private fun PageContent(app: AppState, page: Page, insets: PaddingValues, back: 
         Route.Similar -> SimilarScreen(app, insets, back)
         Route.Search -> SearchScreen(app, insets, back)
         Route.Settings -> SettingsScreen(app, insets, back)
+        Route.Sync -> SyncScreen(app, insets, back)
         Route.Folders -> FoldersScreen(app, insets, back)
         Route.AllPlaces -> AllPlacesScreen(app, insets, back)
     }

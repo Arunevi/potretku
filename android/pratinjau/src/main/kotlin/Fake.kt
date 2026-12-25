@@ -18,6 +18,7 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
     override val version = "0.1.0"
     override val people = FakePeople(images, all) { revision.intValue++ }
     override val updater = FakeUpdater()
+    override val syncer = FakeSyncer()
     val favorites = HashSet<Long>()
     val trashed = LinkedHashSet<Long>()
     val albums = LinkedHashMap<Long, Pair<String, MutableSet<Long>>>().apply {
@@ -42,7 +43,7 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
         return Timeline(
             LongArray(k.size) { all.ids[k[it]] }, LongArray(k.size) { all.ids[k[it]] }, IntArray(k.size) { all.days[k[it]] }, IntArray(k.size) { all.durations[k[it]] },
             IntArray(k.size) { all.colors[k[it]] }, IntArray(k.size) { all.places[k[it]] }, FloatArray(k.size) { all.ratios[k[it]] },
-            ByteArray(k.size) { (all.flags[k[it]].toInt() and 2.inv() or (if (all.ids[k[it]] in favorites) 2 else 0)).toByte() },
+            ByteArray(k.size) { (all.flags[k[it]].toInt() and 2.inv() or (if (all.ids[k[it]] in favorites) 2 else 0) or (if (syncer.view.value.status == SyncStatus.Sending && k[it] < 9) 16 else 0)).toByte() },
         )
     }
 
@@ -66,7 +67,7 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
         }
     }
 
-    override suspend fun photo(id: Long) = info(all, id).copy(favorite = id in favorites, caption = captions[id], archived = id in archived, locked = id in locked)
+    override suspend fun photo(id: Long) = info(all, id).copy(favorite = id in favorites, caption = captions[id], archived = id in archived, locked = id in locked, nas = if (syncer.view.value.status == SyncStatus.Off) null else if (id % 3 == 0L) "" else "2026/12/IMG_$id.jpg")
     override suspend fun counts() = Counts(all.size, Smart(favorites.size), Smart(1810), Smart(902), Smart(311), trashed.size, archived.size, locked.size, 15000, 1200)
     override suspend fun folders() = listOf("Camera", "WhatsApp Images", "Screenshots", "Download", "Instagram").mapIndexed { i, n -> FolderInfo(i.toLong(), n, "DCIM/$n/", 4000 - i * 700, i + 7L, false) }
     override suspend fun albums() = albums.map { (k, v) -> AlbumInfo(k, v.first, v.second.size, v.second.firstOrNull()?.plus(4), v.second.drop(3).take(2), rules[k]) }
