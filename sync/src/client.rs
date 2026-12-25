@@ -345,7 +345,7 @@ impl Nas {
     }
 
     /// Isi asli mulai dari `from`.
-    pub fn open_file(&self, sha256: &str, from: u64) -> Result<impl Read + Send + 'static> {
+    pub fn open_file(&self, sha256: &str, from: u64) -> Result<impl Read + Send + use<>> {
         let mut r = ureq::http::Request::builder().uri(self.url(&format!("photos/{sha256}/file")));
         if let Some(k) = &self.key {
             r = r.header("authorization", k);
@@ -376,6 +376,32 @@ impl Nas {
     pub fn put_thumb(&self, sha256: &str, size: &str, image: &[u8]) -> Result<()> {
         let (path, n) = (format!("photos/{sha256}/thumb/{size}"), image.len() as u64);
         self.send("PUT", &path, "application/octet-stream", Some(n), SendBody::from_reader(&mut { image }), NORMAL).map(drop)
+    }
+
+    // --- Tempat sampah ---
+
+    /// Memindahkan foto ke tempat sampah NAS. Boleh lebih dari 500.
+    pub fn trash(&self, photos: &[String]) -> Result<TrashReply> {
+        self.trash_or_back("trash", photos)
+    }
+
+    /// Mengembalikan foto dari tempat sampah NAS ke tempatnya semula.
+    pub fn restore(&self, photos: &[String]) -> Result<TrashReply> {
+        self.trash_or_back("trash/restore", photos)
+    }
+
+    fn trash_or_back(&self, path: &str, photos: &[String]) -> Result<TrashReply> {
+        let mut out = TrashReply::default();
+        for part in photos.chunks(TRASH_MAX) {
+            let r: TrashReply = self.post(path, &TrashRequest { photos: part.to_vec() }, PATIENT)?;
+            out.done.extend(r.done);
+            out.kept.extend(r.kept);
+        }
+        Ok(out)
+    }
+
+    pub fn trashed(&self) -> Result<TrashList> {
+        self.get("trash")
     }
 
     // --- Catatan perubahan ---

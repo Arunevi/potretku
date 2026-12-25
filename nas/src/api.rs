@@ -107,6 +107,8 @@ pub fn router(nas: Arc<Nas>) -> Router {
         .route("/v1/uploads", post(begin))
         .route("/v1/uploads/{sha}", patch(chunk).delete(cancel))
         .route("/v1/uploads/{sha}/finish", post(finish))
+        .route("/v1/trash", get(trashed).post(trash))
+        .route("/v1/trash/restore", post(restore))
         .route("/v1/changes", get(changes).post(put_changes))
         .fallback(|| async { problem(code::NOT_FOUND, "Alamat ini tidak ada.") })
         .layer(axum::middleware::map_response(|mut r: Response| async {
@@ -237,6 +239,29 @@ async fn finish(State(nas): App, _: Paired, Sha(sha): Sha) -> Res<Json<UploadSta
 async fn cancel(State(nas): App, _: Paired, Sha(sha): Sha) -> Res<StatusCode> {
     let _turn = nas.upload_lock(&sha).lock_owned().await;
     work(&nas, move |n| n.discard(&sha)).await.map(|()| StatusCode::NO_CONTENT)
+}
+
+// --- Tempat sampah ---
+
+fn few(r: &TrashRequest) -> Res<()> {
+    if r.photos.len() > TRASH_MAX {
+        return Err(problem(code::BAD_REQUEST, format!("Paling banyak {TRASH_MAX} foto sekali buang.")));
+    }
+    Ok(())
+}
+
+async fn trashed(State(nas): App, _: Paired) -> Res<Json<TrashList>> {
+    work(&nas, |n| n.trashed()).await.map(Json)
+}
+
+async fn trash(State(nas): App, _: Paired, Body_(r): Body_<TrashRequest>) -> Res<Json<TrashReply>> {
+    few(&r)?;
+    work(&nas, move |n| n.trash(&r.photos)).await.map(Json)
+}
+
+async fn restore(State(nas): App, _: Paired, Body_(r): Body_<TrashRequest>) -> Res<Json<TrashReply>> {
+    few(&r)?;
+    work(&nas, move |n| n.restore(&r.photos)).await.map(Json)
 }
 
 // --- Isi foto ---

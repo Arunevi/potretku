@@ -19,6 +19,8 @@ pub struct Config {
     /// Ruang yang selalu disisakan di disk, byte.
     pub reserve: u64,
     pub port: u16,
+    /// Lama foto disimpan di tempat sampah, hari. 0 berarti tidak pernah dihapus sendiri.
+    pub trash_days: u32,
 }
 
 fn var(key: &str) -> Option<String> {
@@ -53,6 +55,7 @@ impl Config {
             layout,
             reserve: number("POTRETKU_SISA_GB", 20)? << 30,
             port: u16::try_from(number("POTRETKU_PORT", 8470)?).map_err(|_| "POTRETKU_PORT terlalu besar")?,
+            trash_days: u32::try_from(number("POTRETKU_SAMPAH_HARI", 30)?).map_err(|_| "POTRETKU_SAMPAH_HARI terlalu besar")?,
         })
     }
 }

@@ -62,18 +62,19 @@ impl Phone {
     fn new() -> Self {
         static N: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!("potretku-hp-{}-{}", std::process::id(), N.fetch_add(1, SeqCst)));
-        for d in ["tujuan", "data", "hp"] {
+        for d in ["tujuan", "data", "hp", "lama"] {
             fs::create_dir_all(dir.join(d)).unwrap();
         }
         let nas = Nas::open(Config {
             target: dir.join("tujuan"),
             data: dir.join("data"),
-            old: vec![],
+            old: vec![("Foto Lama".into(), dir.join("lama"))],
             name: "NAS uji".into(),
             address: None,
             layout: potretku_nas::files::Layout::Month,
             reserve: 0,
             port: 0,
+            trash_days: 30,
         })
         .unwrap();
         nas.scan().unwrap();
@@ -131,6 +132,37 @@ impl Phone {
     fn on_nas(&self, path: &str) -> Vec<u8> {
         fs::read(self.dir.join("tujuan").join(path)).unwrap_or_default()
     }
+}
+
+impl Phone {
+    /// Menaruh foto langsung di NAS, seperti yang sudah ada sebelum Potretku dipasang.
+    fn old(&self, path: &str, body: &[u8]) {
+        let p = self.dir.join(path);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, body).unwrap();
+        self.nas.scan().unwrap();
+        while self.nas.hash_one().unwrap() {}
+    }
+
+    /// Nama foto yang tampil di layar Foto, dan benar kalau hanya ada di NAS.
+    fn shown(&self) -> Vec<(String, bool)> {
+        let mut v: Vec<_> = ids(&self.index.timeline(Source::All).unwrap()).into_iter().map(|i| self.index.photo(i).unwrap().unwrap()).map(|p| (p.name, p.media_id < 0)).collect();
+        v.sort();
+        v
+    }
+
+    fn id(&self, name: &str) -> i64 {
+        ids(&self.index.timeline(Source::All).unwrap()).into_iter().find(|i| self.index.photo(*i).unwrap().unwrap().name == name).unwrap()
+    }
+}
+
+fn ids(b: &[u8]) -> Vec<i64> {
+    let n = i32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
+    b[4..4 + n * 8].chunks(8).map(|c| i64::from_le_bytes(c.try_into().unwrap())).collect()
+}
+
+fn names(list: &[(&str, bool)]) -> Vec<(String, bool)> {
+    list.iter().map(|(n, r)| (n.to_string(), *r)).collect()
 }
 
 /// Kunci "satu kiriman saja" berlaku untuk seluruh proses, jadi uji di sini bergiliran.
@@ -263,4 +295,117 @@ fn akses_dicabut_dan_nas_mati() {
     // Port yang tidak ada penghuninya.
     p.index.set_setting("sync.alamat".into(), "http://127.0.0.1:9".into()).unwrap();
     assert_eq!((p.run(), p.state()), (SyncEnd::Offline, (0, 1)));
+}
+
+#[test]
+fn foto_nas_tampil_di_hp_tanpa_dobel() {
+    let _t = turn();
+    let p = Phone::new();
+    p.old("lama/Bali 2019/pantai.jpg", b"foto pantai yang lama");
+    p.old("lama/2018/07/sama.jpg", b"foto yang juga ada di HP");
+    p.shoot(1, "IMG_1.jpg", 1, b"baru di HP");
+    p.shoot(2, "IMG_2.jpg", 1, b"foto yang juga ada di HP");
+    p.pair();
+    assert_eq!(p.shown(), names(&[("IMG_1.jpg", false), ("IMG_2.jpg", false)]));
+    // Sebelum kiriman dimulai pun foto NAS sudah bisa dilihat, dan belum ada yang terkirim.
+    assert!(p.index.nas_pull().unwrap());
+    assert!(!p.index.nas_pull().unwrap());
+    assert!(p.shown().contains(&("pantai.jpg".into(), true)));
+    assert_eq!(p.index.nas_only(vec![p.id("IMG_1.jpg"), p.id("pantai.jpg")]).unwrap(), [p.id("pantai.jpg")]);
+    assert_eq!(p.on_nas("2026/12/IMG_1.jpg"), b"");
+    p.index.sync_start().unwrap();
+    assert_eq!(p.run(), SyncEnd::Done);
+    let all = names(&[("IMG_1.jpg", false), ("IMG_2.jpg", false), ("pantai.jpg", true)]);
+    assert_eq!(p.shown(), all);
+    // Foto NAS bukan bagian dari antrean, dan pemindaian galeri HP tidak menghapusnya.
+    assert_eq!((p.state(), p.index.sync_folders().unwrap().len()), ((2, 0), 1));
+    p.index.retain(vec![1, 2]).unwrap();
+    assert_eq!((p.shown(), p.run(), p.shown()), (all.clone(), SyncEnd::Done, all.clone()));
+    let far = p.index.photo(p.id("pantai.jpg")).unwrap().unwrap();
+    assert_eq!((far.folder.as_str(), far.path.as_str()), ("Bali 2019", "nas:/Foto Lama/Bali 2019/"));
+    assert!(p.index.pending_meta(9).unwrap().iter().all(|m| m.media_id >= 0));
+    p.index.reset_meta().unwrap();
+    assert!(p.index.pending_meta(9).unwrap().iter().all(|m| m.media_id >= 0));
+    assert!(p.index.pending_faces(9).unwrap().iter().all(|m| m.media_id >= 0));
+
+    // Isinya diambil utuh, dan bisa dibaca sepotong-sepotong.
+    let to = p.dir.join("hasil.jpg");
+    p.index.nas_fetch(far.media_id, to.to_string_lossy().into_owned()).unwrap();
+    assert_eq!(fs::read(&to).unwrap(), b"foto pantai yang lama");
+    assert_eq!(fs::read_dir(&p.dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("hasil")).count(), 1);
+    let r = p.index.nas_open(far.media_id).unwrap();
+    assert_eq!((r.size(), r.read(5, 6).unwrap(), r.read(12, 99).unwrap(), r.read(0, 4).unwrap(), r.read(21, 4).unwrap()), (21, b"pantai".to_vec(), b"yang lama".to_vec(), b"foto".to_vec(), vec![]));
+
+    // Dihapus di HP: yang di NAS muncul menggantikannya, tapi tidak selama masih di tempat sampah HP.
+    p.index.set_trashed(&[p.id("IMG_1.jpg")], true).unwrap();
+    assert!(!p.index.nas_arrange().unwrap());
+    assert_eq!(p.shown(), names(&[("IMG_2.jpg", false), ("pantai.jpg", true)]));
+    p.index.retain(vec![2]).unwrap();
+    assert_eq!(p.run(), SyncEnd::Done);
+    assert_eq!(p.shown(), names(&[("IMG_1.jpg", true), ("IMG_2.jpg", false), ("pantai.jpg", true)]));
+
+    // Bisa disembunyikan, dan ikut hilang saat NAS dilepas.
+    assert!(p.index.set_nas_shown(false).unwrap());
+    assert_eq!(p.shown(), names(&[("IMG_2.jpg", false)]));
+    assert!(p.index.set_nas_shown(true).unwrap());
+    assert_eq!(p.shown().len(), 3);
+    p.index.sync_unpair().unwrap();
+    assert_eq!(p.shown(), names(&[("IMG_2.jpg", false)]));
+    assert_eq!(p.on_nas("2026/12/IMG_1.jpg"), b"baru di HP");
+}
+
+#[test]
+fn hapus_di_nas_dari_hp() {
+    let _t = turn();
+    let p = Phone::new();
+    p.old("lama/2018/07/tua.jpg", b"foto tua");
+    p.shoot(1, "IMG_1.jpg", 1, b"satu");
+    p.shoot(2, "IMG_2.jpg", 1, b"dua");
+    p.pair();
+    p.index.sync_start().unwrap();
+    p.run();
+    // Yang masih ada di HP tidak bisa dihapus dari NAS lewat sini.
+    assert_eq!(p.index.nas_trash(vec![p.id("IMG_1.jpg")]).unwrap().done, 0);
+    assert_eq!(p.on_nas("2026/12/IMG_1.jpg"), b"satu");
+    p.index.retain(vec![2]).unwrap();
+    p.run();
+    let r = p.index.nas_trash(vec![p.id("IMG_1.jpg"), p.id("tua.jpg")]).unwrap();
+    assert_eq!((r.done, r.kept.len()), (1, 1));
+    assert_eq!(p.shown(), names(&[("IMG_2.jpg", false), ("tua.jpg", true)]));
+    let t = p.index.nas_trashed().unwrap();
+    assert_eq!((t.len(), t[0].name.as_str()), (1, "IMG_1.jpg"));
+    assert_eq!(p.index.nas_restore(vec![t[0].sha.clone()]).unwrap().done, 1);
+    assert_eq!(p.shown(), names(&[("IMG_1.jpg", true), ("IMG_2.jpg", false), ("tua.jpg", true)]));
+    assert_eq!(p.on_nas("2026/12/IMG_1.jpg"), b"satu");
+
+    // Dibuang dari perangkat lain padahal masih ada di HP: tidak lagi disebut aman, lalu kembali dari tempat sampah.
+    let key = p.index.setting("sync.kunci".into()).unwrap().unwrap();
+    let c = potretku_sync::client::Nas::new(&format!("http://127.0.0.1:{}", p.port), Some(&key)).unwrap();
+    let sha = p.index.known_files().unwrap()[&p.id("IMG_2.jpg")].clone();
+    assert_eq!(c.trash(&[sha]).unwrap().done.len(), 1);
+    assert_eq!(p.on_nas("2026/12/IMG_2.jpg"), b"");
+    assert_eq!((p.run(), p.state()), (SyncEnd::Done, (1, 0)));
+    assert_eq!(p.on_nas("2026/12/IMG_2.jpg"), b"dua");
+    assert!(c.trashed().unwrap().photos.is_empty());
+}
+
+#[test]
+fn gambar_kecil_menyusul_ke_nas() {
+    let _t = turn();
+    let p = Phone::new();
+    p.shoot(1, "IMG_1.jpg", 1, b"satu");
+    p.pair();
+    p.index.sync_start().unwrap();
+    p.run();
+    p.run();
+    let want = p.index.nas_thumbs_wanted(9).unwrap();
+    assert_eq!(want.keys().copied().collect::<Vec<_>>(), [p.id("IMG_1.jpg")]);
+    let jpeg = [&[0xff, 0xd8, 0xff, 0xe0][..], &[7; 100]].concat();
+    p.index.nas_put_thumbs(want.values().next().unwrap().clone(), jpeg.clone(), jpeg.clone()).unwrap();
+    assert!(p.index.nas_thumbs_wanted(9).unwrap().is_empty());
+    p.index.retain(vec![]).unwrap();
+    p.run();
+    let far = p.index.photo(p.id("IMG_1.jpg")).unwrap().unwrap();
+    let r = p.index.nas_ref(far.media_id).unwrap().unwrap();
+    assert_eq!((r.name.as_str(), r.thumbs, p.index.nas_thumb(far.media_id, "small".into()).unwrap()), ("IMG_1.jpg", true, Some(jpeg)));
 }

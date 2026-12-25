@@ -84,8 +84,8 @@ fun photoItems(app: AppState, ids: List<Long>, one: PhotoInfo?, timeline: Timeli
     if (one != null) {
         if (timeline != null && timeline.size > 1) add(Overlays.Item("Putar mulai dari sini", Glyph.Play) { app.play(timeline, "Putar otomatis", start = timeline.indexOf(one.id)) { app.viewer?.jumpTo(it) } })
         add(null)
-        add(Overlays.Item("Buka dengan aplikasi lain", Glyph.Expand) { app.backend.openWith(one.id) })
-        if (!one.video) add(Overlays.Item("Jadikan wallpaper", Glyph.Screen) { app.backend.setAs(one.id) })
+        add(Overlays.Item("Buka dengan aplikasi lain", Glyph.Expand) { app.whole(ids) { app.backend.openWith(one.id) } })
+        if (!one.video) add(Overlays.Item("Jadikan wallpaper", Glyph.Screen) { app.whole(ids) { app.backend.setAs(one.id) } })
     }
 }
 
@@ -115,7 +115,7 @@ fun shareSheet(app: AppState, ids: List<Long>) = app.overlays.sheet("Bagikan ${m
         PillButton(if (infos.isEmpty() || ids.size > 200) "Bagikan" else "Bagikan, sekitar ${Fmt.size(bytes.toLong())}", {
             close()
             app.selection.clear()
-            app.backend.share(ids, size.takeIf { it > 0 }, clean && located > 0)
+            app.whole(ids) { app.backend.share(ids, size.takeIf { it > 0 }, clean && located > 0) }
         }, Modifier.fillMaxWidth(), glyph = Glyph.Share)
     }
 }

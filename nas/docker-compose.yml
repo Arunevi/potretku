@@ -16,6 +16,8 @@ services:
       POTRETKU_SUSUNAN: "bulan"
       # Ruang disk yang selalu disisakan, dalam GB
       POTRETKU_SISA_GB: "50"
+      # Lama foto yang dihapus disimpan di tempat sampah Potretku, dalam hari. 0 berarti tidak pernah dihapus sendiri
+      POTRETKU_SAMPAH_HARI: "30"
     volumes:
       - ./data:/data
       # Tempat foto baru disimpan

@@ -240,7 +240,13 @@ pub struct PhotoIndex {
     /// Koneksi baca terpisah, supaya layar tidak menunggu pemindaian.
     pub(crate) reader: Mutex<Connection>,
     /// Khusus pemuat gambar, supaya tidak menunggu kueri layar.
-    files: Mutex<Connection>,
+    pub(crate) files: Mutex<Connection>,
+    /// Sambungan yang dipakai ulang, dengan alamat dan kuncinya.
+    pub(crate) link: Mutex<Option<(String, String, Arc<potretku_sync::client::Nas>)>>,
+    /// Sampai detik ini NAS dianggap tidak terjangkau.
+    pub(crate) away: std::sync::atomic::AtomicI64,
+    /// Daftar foto NAS hanya dibaca satu per satu, supaya nomor urutnya tidak melompat.
+    pub(crate) listing: Mutex<()>,
 }
 
 pub(crate) fn lock(m: &Mutex<Connection>) -> MutexGuard<'_, Connection> {
@@ -263,6 +269,31 @@ pub(crate) const SHOWN: &str = "p.gone = 0 AND p.trashed = 0 AND p.locked = 0 AN
 /// Yang masih ada di HP dan tidak dikunci.
 pub(crate) const PRESENT: &str = "p.gone = 0 AND p.trashed = 0 AND p.locked = 0";
 
+impl PhotoIndex {
+    /// Melupakan foto yang nomornya tidak ada di `media_ids`, hanya di antara yang memenuhi syarat SQL `among`.
+    pub(crate) fn forget(&self, media_ids: Vec<i64>, among: &str) -> Result<u32> {
+        let mut c = lock(&self.writer);
+        let tx = c.transaction()?;
+        tx.execute_batch("CREATE TEMP TABLE IF NOT EXISTS seen(id INTEGER PRIMARY KEY); DELETE FROM seen;")?;
+        {
+            let mut s = tx.prepare_cached("INSERT OR IGNORE INTO seen VALUES(?)")?;
+            for id in media_ids {
+                s.execute([id])?;
+            }
+        }
+        let missing = format!("gone = 0 AND {among} AND media_id NOT IN (SELECT id FROM seen)");
+        let kept = tx.execute(
+            &format!("UPDATE photo SET gone = 1, media_id = NULL WHERE {missing} AND (favorite = 1 OR archived = 1 OR locked = 1 OR caption IS NOT NULL
+                   OR taken_set = 1 OR place_set = 1 OR id IN (SELECT photo_id FROM album_item) OR id IN (SELECT photo_id FROM face_mark WHERE void = 0))"),
+            [],
+        )?;
+        let dropped = tx.execute(&format!("DELETE FROM photo WHERE {missing}"), [])?;
+        tx.execute("DELETE FROM folder WHERE hidden = 0 AND bucket_id NOT IN (SELECT bucket_id FROM photo)", [])?;
+        tx.commit()?;
+        Ok((kept + dropped) as u32)
+    }
+}
+
 #[uniffi::export]
 impl PhotoIndex {
     #[uniffi::constructor]
@@ -283,7 +314,17 @@ impl PhotoIndex {
         }
         crate::people::prepare(&c)?;
         c.execute_batch(crate::sync::SCHEMA)?;
-        Ok(Arc::new(Self { reader: Mutex::new(connect(&path)?), files: Mutex::new(connect(&path)?), writer: Mutex::new(c) }))
+        c.execute_batch(crate::share::SCHEMA)?;
+        c.execute_batch(crate::share_people::SCHEMA)?;
+        c.execute_batch(crate::remote::SCHEMA)?;
+        Ok(Arc::new(Self {
+            reader: Mutex::new(connect(&path)?),
+            files: Mutex::new(connect(&path)?),
+            writer: Mutex::new(c),
+            link: Mutex::default(),
+            away: Default::default(),
+            listing: Mutex::default(),
+        }))
     }
 
     /// Menambah atau memperbarui foto dari MediaStore. Mengembalikan jumlah yang benar-benar berubah.
@@ -342,7 +383,7 @@ impl PhotoIndex {
                 folder.execute(params![m.bucket_id, m.bucket, m.path])?;
                 let day = taken.div_euclid(86_400);
                 let month = dates::civil_from_days(day).1;
-                let shot = m.path.to_lowercase().contains("screenshot") || name.to_lowercase().starts_with("screenshot");
+                let shot = is_screenshot(&m.path, name);
                 let row = match &prev {
                     Some(p) => Some((p.0, p.1 != m.modified_local || p.2 != m.size)),
                     None => lost.query_row(params![m.path, name, m.size], |r| Ok((r.get(0)?, false))).optional()?,
@@ -368,25 +409,16 @@ impl PhotoIndex {
     /// Menghapus dari indeks semua foto yang nomornya tidak ada lagi di MediaStore.
     /// File di HP tidak disentuh. Foto yang masuk album atau favorit diingat dulu.
     pub fn retain(&self, media_ids: Vec<i64>) -> Result<u32> {
-        let mut c = lock(&self.writer);
-        let tx = c.transaction()?;
-        tx.execute_batch("CREATE TEMP TABLE IF NOT EXISTS seen(id INTEGER PRIMARY KEY); DELETE FROM seen;")?;
-        {
-            let mut s = tx.prepare_cached("INSERT OR IGNORE INTO seen VALUES(?)")?;
-            for id in media_ids {
-                s.execute([id])?;
-            }
-        }
-        const MISSING: &str = "gone = 0 AND media_id NOT IN (SELECT id FROM seen)";
-        let kept = tx.execute(
-            &format!("UPDATE photo SET gone = 1, media_id = NULL WHERE {MISSING} AND (favorite = 1 OR archived = 1 OR locked = 1 OR caption IS NOT NULL
-                   OR taken_set = 1 OR place_set = 1 OR id IN (SELECT photo_id FROM album_item) OR id IN (SELECT photo_id FROM face_mark WHERE void = 0))"),
-            [],
-        )?;
-        let dropped = tx.execute(&format!("DELETE FROM photo WHERE {MISSING}"), [])?;
-        tx.execute("DELETE FROM folder WHERE hidden = 0 AND bucket_id NOT IN (SELECT bucket_id FROM photo)", [])?;
-        tx.commit()?;
-        Ok((kept + dropped) as u32)
+        // Foto NAS di HP punya daftarnya sendiri.
+        self.forget(media_ids, "media_id NOT IN (SELECT media FROM nas_photo)")
+    }
+
+    /// Nomor yang belum ada di indeks, untuk foto yang muncul lagi tanpa dianggap berubah oleh Android.
+    pub fn unknown(&self, media_ids: Vec<i64>) -> Result<Vec<i64>> {
+        let c = lock(&self.reader);
+        let known: std::collections::HashSet<i64> =
+            c.prepare_cached("SELECT media_id FROM photo WHERE media_id IS NOT NULL")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(media_ids.into_iter().filter(|m| !known.contains(m)).collect())
     }
 
     /// Foto yang isi filenya belum dibaca, terbaru lebih dulu.
@@ -426,7 +458,7 @@ impl PhotoIndex {
 
     /// Baca ulang semua isi file, misalnya setelah izin lokasi diberikan.
     pub fn reset_meta(&self) -> Result<()> {
-        lock(&self.writer).execute("UPDATE photo SET meta_state = 0", [])?;
+        lock(&self.writer).execute("UPDATE photo SET meta_state = 0 WHERE media_id IS NULL OR media_id NOT IN (SELECT media FROM nas_photo)", [])?;
         Ok(())
     }
 
@@ -771,6 +803,12 @@ pub(crate) fn place_row(c: &Connection, p: Option<geo::Place>) -> Result<Option<
 fn rule_of(c: &Connection, album_id: i64) -> Result<Option<SmartRule>> {
     let r: Option<Option<String>> = c.prepare_cached("SELECT rule FROM album WHERE id = ?")?.query_row([album_id], |r| r.get(0)).optional()?;
     Ok(r.flatten().map(|r| SmartRule::parse(&r)))
+}
+
+/// Nama buatan Android, Windows, dan macOS, dalam bahasa Inggris atau Indonesia.
+fn is_screenshot(path: &str, name: &str) -> bool {
+    let (path, name) = (path.to_lowercase(), name.to_lowercase());
+    path.contains("screenshot") || ["screenshot", "screen shot", "tangkapan layar", "cuplikan layar"].iter().any(|p| name.starts_with(p))
 }
 
 /// `.trashed-1700000000-IMG_1.jpg` menjadi `IMG_1.jpg`.

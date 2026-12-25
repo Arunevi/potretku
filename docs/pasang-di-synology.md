@@ -1,6 +1,6 @@
 # Memasang Potretku di Synology
 
-Untuk DSM 7.2 ke atas. Yang dipasang satu container kecil (gambarnya sekitar 8 MB). DSM, Synology Photos, dan foto yang sudah ada tidak diubah.
+Untuk DSM 7.2 ke atas. Yang dipasang satu container kecil (gambarnya sekitar 8 MB, untuk prosesor Intel, AMD, dan ARM). DSM, Synology Photos, dan foto yang sudah ada tidak diubah.
 
 ## Yang perlu ada
 
@@ -53,6 +53,12 @@ Buka log container `potretku` di Container Manager. Di sana ada kode QR dan kode
 Belum ada foto yang dikirim sampai kamu memilih folder dan menekan **Mulai kirim**.
 
 Perangkat berikutnya dipasangkan dari HP. Kalau semua perangkat hilang, buat kode baru dari terminal container dengan `potretku-nas kode`.
+
+## Foto yang dihapus
+
+Foto NAS yang dihapus dari Potretku pindah dulu ke `.potretku/sampah` di folder tujuan, dan dihapus selamanya setelah 30 hari. Sebelum itu bisa dikembalikan: di komputer lewat **Pengaturan**, **NAS**, **Tempat sampah NAS**, dan di HP lewat **Sync ke NAS**, **Foto di NAS**. Lamanya diatur dengan `POTRETKU_SAMPAH_HARI`, dan `0` berarti tidak pernah dihapus sendiri. Foto di folder lama tidak bisa dihapus dari Potretku.
+
+Kalau fotonya masih ada di HP yang tersambung, HP itu mengembalikannya ke NAS. Hapus juga di HP kalau memang tidak mau disimpan.
 
 ## Memperbarui
 

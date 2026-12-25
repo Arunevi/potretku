@@ -75,12 +75,12 @@ pub struct Nas {
     listed: AtomicBool,
     /// Kapan perangkat terakhir bertanya. Pekerjaan latar mengalah selama itu.
     asked: AtomicI64,
-    pass: AtomicI64,
+    pub(crate) pass: AtomicI64,
     /// Satu kiriman hanya dikerjakan satu permintaan pada satu waktu.
     locks: Mutex<HashMap<[u8; 32], Arc<tokio::sync::Mutex<()>>>>,
     checking: Mutex<HashMap<[u8; 32], Verdict>>,
     /// Memilih nama untuk foto baru dikerjakan satu per satu.
-    naming: Mutex<()>,
+    pub(crate) naming: Mutex<()>,
     /// Percobaan kode yang salah: kapan mulai dihitung, dan berapa kali.
     wrong: Mutex<(i64, u32)>,
 }
@@ -123,11 +123,11 @@ impl Nas {
         self.asked.store(now(), Relaxed);
     }
 
-    fn root(&self, name: &str) -> Option<&Path> {
+    pub(crate) fn root(&self, name: &str) -> Option<&Path> {
         if name == NEW { Some(&self.cfg.target) } else { self.cfg.old.iter().find(|(n, _)| n == name).map(|(_, p)| p.as_path()) }
     }
 
-    fn work(&self) -> PathBuf {
+    pub(crate) fn work(&self) -> PathBuf {
         self.cfg.target.join(WORK)
     }
 
@@ -332,7 +332,7 @@ impl Nas {
     }
 
     /// Mencatat foto beserta tanggal, lokasi, dan ukurannya.
-    fn remember(&self, sha: &[u8; 32], path: &Path, st: Stamp, sent: Option<&UploadStart>) -> Res<()> {
+    pub(crate) fn remember(&self, sha: &[u8; 32], path: &Path, st: Stamp, sent: Option<&UploadStart>) -> Res<()> {
         let name = sent.map(|s| s.name.clone()).or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
         let mime = sent.map(|s| s.mime.clone()).filter(|m| m.contains('/')).or_else(|| files::mime_of(&name).map(Into::into)).unwrap_or_default();
         let known = store::has_photo(&self.db(), sha)?;
@@ -369,7 +369,7 @@ impl Nas {
         Ok(None)
     }
 
-    fn shown(f: &FileRow) -> String {
+    pub(crate) fn shown(f: &FileRow) -> String {
         if f.root == NEW { f.path.clone() } else { format!("{}/{}", f.root, f.path) }
     }
 
@@ -422,6 +422,10 @@ impl Nas {
         }
         if let Some(path) = self.find_or_hash(sha, s.size)? {
             self.discard(sha)?;
+            return Ok(UploadState::Stored { path });
+        }
+        // Fotonya masih ada di tempat sampah, jadi dikembalikan saja daripada dikirim ulang.
+        if let Some(path) = self.back_from_trash(sha)? {
             return Ok(UploadState::Stored { path });
         }
         {

@@ -4,7 +4,7 @@ HP, komputer, dan layanan NAS Potretku memakai aturan ini. Bentuk datanya ada sa
 
 ## Janji yang tidak boleh dilanggar
 
-1. **File yang sudah ada di NAS tidak pernah ditimpa, dipindah, diganti nama, atau dihapus.** Nama yang bentrok mendapat akhiran, misalnya `IMG_1 (2).jpg`.
+1. **File yang sudah ada di NAS tidak pernah ditimpa atau diganti isinya.** Nama yang bentrok mendapat akhiran, misalnya `IMG_1 (2).jpg`. Satu-satunya yang menyingkirkan foto adalah [tempat sampah](#tempat-sampah): hanya atas perintah pengguna, hanya foto di folder tujuan, dan masih bisa dikembalikan selama 30 hari.
 2. **Folder foto lama hanya dibaca.** Layanan hanya menulis di folder tujuan dan folder datanya sendiri.
 3. **Foto baru disebut aman setelah NAS membaca ulang filenya dari disk dan SHA-256-nya cocok.**
 4. **Tidak ada perintah yang membuat HP menghapus foto.**
@@ -98,6 +98,21 @@ File disimpan di `<tujuan>/<tahun>/<bulan>/<nama asli>` menurut `taken`. Susunan
 - Isinya mencakup foto kiriman **dan** foto di folder lama. `files[].root` bernilai `new` untuk folder tujuan, atau nama folder lamanya. Foto lama baru muncul setelah SHA-256-nya dihitung. `Status.scan` menunjukkan kemajuannya.
 - **NAS tidak membuat gambar kecil**, karena prosesornya lemah dan tidak bisa membuka HEIC. HP atau komputer membuatnya lalu mengirimnya dengan `PUT`. `small` bersisi terpanjang 512 piksel, `medium` 2.048 piksel, sudah tegak, tanpa EXIF, paling besar 4 MB.
 
+## Tempat sampah
+
+| Alamat | Isi | Jawaban |
+|---|---|---|
+| `POST /v1/trash` | `{"photos": ["<sha256>", …]}`, paling banyak 500 | `{"done": ["<sha256>"], "kept": [{"sha256":…, "why":…}]}` |
+| `GET /v1/trash` | | `{"days": 30, "photos": [{"at":…, "until":…, "photo": NasPhoto}]}` |
+| `POST /v1/trash/restore` | sama seperti `POST /v1/trash` | sama seperti `POST /v1/trash` |
+
+- **Hanya foto di folder tujuan.** Foto yang salah satu salinannya ada di folder lama ditolak dan masuk `kept`, karena folder itu hanya dibaca.
+- Filenya dipindah ke `<tujuan>/.potretku/sampah/<sha256>/<letak asalnya>`, bukan disalin atau dihapus. Kalau layanannya rusak pun, fotonya masih bisa diambil dari sana dengan File Station.
+- Foto di tempat sampah berstatus `gone` di daftar foto, dan **tidak** disebut ada oleh `photos/check`. Jadi HP tidak pernah menganggapnya aman.
+- **Kalau fotonya masih ada di HP, HP mengirimnya lagi.** `POST /v1/uploads` untuk foto yang ada di tempat sampah langsung mengembalikannya ke tempat semula tanpa mengirim ulang. Untuk benar-benar menyingkirkan foto, hapus juga dari HP.
+- `restore` memeriksa SHA-256-nya dulu, lalu memasang filenya di letak asalnya. Kalau nama itu sudah dipakai, fotonya mendapat akhiran.
+- Isinya dihapus selamanya setelah `POTRETKU_SAMPAH_HARI` hari, 30 kalau tidak diatur. `0` berarti tidak pernah. Tidak ada perintah untuk mengosongkannya lebih cepat.
+
 ## Album, favorit, dan catatan lain
 
 | Alamat | Isi | Jawaban |
@@ -105,7 +120,7 @@ File disimpan di `<tujuan>/<tahun>/<bulan>/<nama asli>` menurut `taken`. Susunan
 | `GET /v1/changes?after=<seq>&limit=<n>` | | `ChangePage` |
 | `POST /v1/changes` | `{"changes": [ChangeIn]}`, paling banyak 1.000 | `{"next": <seq>}` |
 
-Setiap catatan punya jenis (`kind`), kunci (`key`), nilai (`value`, JSON apa saja, `null` berarti dihapus), dan waktu (`at`). NAS menyimpan nilai terakhir untuk setiap pasangan `kind` dan `key`. **Yang `at`-nya paling baru berlaku**, dan kalau sama persis, yang datang belakangan. `at` di masa depan dipotong ke jam NAS.
+HP dan komputer menyamakannya lewat [`core/src/share.rs`](../core/src/share.rs). Setiap catatan punya jenis (`kind`), kunci (`key`), nilai (`value`, JSON apa saja, `null` berarti dihapus), dan waktu (`at`). NAS menyimpan nilai terakhir untuk setiap pasangan `kind` dan `key`. **Yang `at`-nya paling baru berlaku**, dan kalau sama persis, yang datang belakangan. `at` di masa depan dipotong ke jam NAS.
 
 NAS tidak memeriksa arti nilainya. Jenis yang sudah disepakati:
 
@@ -118,16 +133,18 @@ NAS tidak memeriksa arti nilainya. Jenis yang sudah disepakati:
 | `spot` | `<sha256>` | `{"lat":…, "lon":…}`, atau `false` kalau lokasinya dibuang |
 | `album` | `<id album>` | `{"name":…, "created":…, "cover":"<sha256>", "rule":…}` |
 | `album_item` | `<id album>/<sha256>` | waktu ditambahkan |
-| `person` | `<uid orang>` | `{"name":…, "hidden":…, "pinned":…, "cover":"<sha256>", "into":"<uid>"}`, `into` hanya kalau sudah digabung ke orang lain |
-| `face_mark` | `<uid tanda>` | `{"photo":"<sha256>", "x":…, "y":…, "w":…, "h":…, "person":"<uid>", "yes":…}` |
+| `person` | `<uid orang>` | `{"name":…, "hidden":…, "pinned":…, "cover":"<sha256>", "into":"<uid>"}`, `into` hanya berisi kalau sudah digabung ke orang lain |
+| `person_faces` | `<uid orang>` | wajah contoh: `[["<sha256>", [x, y, w, h], masa], …]`, paling banyak 80, `masa` adalah `taken` dibagi 90 hari |
+| `face_mark` | `<uid tanda>` | `{"photo":"<sha256>", "x":…, "y":…, "w":…, "h":…, "person":"<uid>", "yes":…, "at":…}` |
 | `person_apart` | `<uid>/<uid>`, yang kecil dulu | `true` |
-| `faces` | `<sha256>` | hasil pindai: `{"model":1, "faces":[{"x":…, "y":…, "w":…, "h":…, "score":…, "quality":…, "print":"<base64>", "person":"<uid>"}]}` |
+| `faces` | `<sha256>` | hasil pindai: `{"model":1, "faces":[{"x":…, "y":…, "w":…, "h":…, "score":…, "quality":…, "print":"<base64>"}]}` |
 
 `<id album>` dibuat di perangkat: 32 huruf hex acak, supaya dua perangkat tidak pernah memakai nomor yang sama. Foto terkunci tidak dikirim dan tidak dicatat di sini.
 
-**Wajah:** letak kotaknya bagian dari lebar dan tinggi foto yang sudah tegak, 0 sampai 1. `person`, `face_mark`, dan `person_apart` adalah keputusan pengguna, sama dengan tabel bernama sama di `core/src/people.rs` (kolom `changed` dalam milidetik menjadi `at`, baris `void = 1` dikirim sebagai `null`). Orang dengan `changed = 0` belum pernah disentuh pengguna dan tidak perlu dikirim kalau tidak dirujuk `faces`. `face_mark` tanpa `person` berarti kotak itu bukan wajah, dan `"yes": false` berarti bukan orang itu. `faces` boleh dihitung ulang kapan saja, gunanya supaya perangkat lain tidak perlu memindai foto yang sama. Kalau berbeda, `face_mark` yang menang.
+**Wajah:** HP dan komputer menyamakannya lewat [`core/src/share_people.rs`](../core/src/share_people.rs). Letak kotaknya bagian dari lebar dan tinggi foto yang sudah tegak, 0 sampai 1. `person`, `face_mark`, dan `person_apart` adalah keputusan pengguna, sama dengan tabel bernama sama di `core/src/people.rs` (kolom `changed` menjadi `at`, baris `void = 1` dikirim sebagai `null`). Orang dengan `changed = 0` belum pernah disentuh pengguna dan tidak dikirim. `face_mark` tanpa `person` berarti kotak itu bukan wajah, dan `"yes": false` berarti bukan orang itu.
+
+Tiap perangkat mengelompokkan wajahnya sendiri. `person_faces` memberi tahu perangkat lain wajah mana saja milik orang yang sudah diberi nama. Isinya hanya bertambah, atau berkurang kalau wajahnya ditandai salah, supaya dua perangkat tidak saling mengubah terus. `faces` dikirim untuk foto yang sudah aman di NAS, supaya perangkat lain tidak perlu memindai foto yang sama. Kalau berbeda, `face_mark` yang menang. Nama yang sama di dua perangkat, dengan wajah contoh yang sama, digabung ke `uid` yang lebih kecil.
 
 ## Yang sengaja belum ada
 
-- **Menghapus di NAS.** Rancangannya lewat tempat sampah Potretku selama 30 hari. Belum dibuat, karena NAS belum punya cadangan.
 - **Lebih dari satu pemilik.** Kolom `owner` sudah ada di setiap perangkat dan foto, dan sekarang selalu `0`.

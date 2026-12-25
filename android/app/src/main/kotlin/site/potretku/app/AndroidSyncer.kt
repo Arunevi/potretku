@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -19,6 +20,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.asImageBitmap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +40,8 @@ import site.potretku.core.SyncState
 import site.potretku.core.SyncStep
 import site.potretku.ui.Access
 import site.potretku.ui.NasDeviceInfo
+import site.potretku.ui.NasDrop
+import site.potretku.ui.NasTrashInfo
 import site.potretku.ui.NasView
 import site.potretku.ui.PairOffer
 import site.potretku.ui.SyncEntryInfo
@@ -69,6 +73,8 @@ class AndroidSyncer(
     private val context: Context,
     private val library: PhotoIndex,
     private val scope: CoroutineScope,
+    private val files: NasFiles,
+    private val images: AndroidImages,
     private val access: () -> Access,
     private val location: () -> Boolean,
     private val scanned: () -> Boolean,
@@ -83,6 +89,8 @@ class AndroidSyncer(
     override val showPage = mutableStateOf(false)
     override val restricted = mutableStateOf(false)
     override val hasAutostart = listOf("xiaomi", "redmi", "poco").any { it.equals(Build.MANUFACTURER, true) || it.equals(Build.BRAND, true) }
+
+    override val showsNas = mutableStateOf(library.nasShown())
 
     var activity: MainActivity? = null
         private set
@@ -110,6 +118,11 @@ class AndroidSyncer(
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val stale = AtomicBoolean(false)
     private var handedOver = false
+
+    /** Isi NAS berubah selama kiriman, tapi belum sempat disampaikan ke layar. */
+    @Volatile private var moved = false
+    private var pulling: Job? = null
+    private var pulled = 0L
 
     init {
         context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
@@ -199,9 +212,14 @@ class AndroidSyncer(
             last = end
             Log.i(TAG, "Kiriman berhenti: $end")
             when (end) {
-                SyncEnd.DONE -> if (once) {
-                    once = false
-                    save(ONCE, false)
+                SyncEnd.DONE -> {
+                    if (once) {
+                        once = false
+                        save(ONCE, false)
+                    }
+                    pulled = now()
+                    images.again()
+                    if (!again) offerThumbs()
                 }
                 // Berhenti di tengah pencocokan berarti belum selesai dicocokkan.
                 SyncEnd.STOPPED -> {
@@ -229,7 +247,51 @@ class AndroidSyncer(
         }
         checking = false
         refresh()
-        if (state.safe != before) changed()
+        if (state.safe != before || moved) {
+            moved = false
+            changed()
+        }
+        // Kiriman tidak boleh jalan sekarang, tapi foto di NAS tetap boleh dilihat.
+        if (activity != null && !mayRun()) look()
+    }
+
+    /** Memperbarui daftar foto NAS tanpa mengirim apa pun. */
+    private fun look(force: Boolean = false) {
+        if (!state.paired || pulling?.isActive == true || !force && now() - pulled < 120) return
+        pulling = scope.launch {
+            val got = io { runCatching { library.nasPull() } }.onFailure { Log.i(TAG, "Daftar foto NAS belum terbaca: ${it.javaClass.simpleName}") }
+            if (got.isFailure) return@launch
+            pulled = now()
+            images.again()
+            if (got.getOrDefault(false)) changed()
+        }
+    }
+
+    /**
+     * Gambar kecil foto yang sudah aman di NAS, supaya perangkat lain tidak perlu mengunduh file aslinya.
+     * Dicicil: sedikit setiap kali, dan sampai habis selagi HP diisi daya.
+     */
+    private suspend fun offerThumbs() {
+        var done = 0
+        val skip = HashSet<Long>()
+        while (!halted && !again && (plugged || done < 24)) {
+            val batch = io { library.nasThumbsWanted((8 + skip.size).toUInt()) }.filterKeys { it !in skip }
+            if (batch.isEmpty()) break
+            for ((id, sha) in batch) {
+                if (halted || again) return
+                try {
+                    io { images.offer(id, sha) }
+                } catch (e: SyncException) {
+                    return
+                } catch (e: Exception) {
+                    // Filenya tidak bisa dibuka. Yang lain tetap dikerjakan.
+                    Log.w(TAG, "Gambar kecil tidak jadi: ${e.javaClass.simpleName}")
+                }
+                skip += id
+                done++
+            }
+        }
+        if (done > 0) Log.i(TAG, "$done gambar kecil dikirim ke NAS")
     }
 
     /** Membaca lagi jumlah antrean dari indeks. */
@@ -301,6 +363,7 @@ class AndroidSyncer(
         }
 
         override fun changed() {
+            moved = true
             // Ribuan foto kecil bisa selesai dalam semenit. Menghitung ulang antreannya tidak perlu setiap kali.
             if (stale.compareAndSet(false, true)) scope.launch {
                 delay(400)
@@ -309,6 +372,7 @@ class AndroidSyncer(
                 val t = System.nanoTime()
                 if (activity != null && t - bumped > 4_000_000_000L) {
                     bumped = t
+                    moved = false
                     this@AndroidSyncer.changed()
                 }
             }
@@ -330,6 +394,7 @@ class AndroidSyncer(
         handedOver = false
         checkBattery()
         conditionsChanged()
+        if (!mayRun()) look()
     }
 
     fun detach(a: MainActivity) {
@@ -338,7 +403,8 @@ class AndroidSyncer(
         holders -= SCREEN
         val unfinished = state.queued > state.troubled && mayAsk()
         conditionsChanged()
-        if (unfinished) SyncJobs.soon(context, rules.value)
+        // Yang sudah berjalan di latar belakang tidak dijadwalkan ulang, karena Android menghentikannya dulu.
+        if (unfinished && workName(SOON) !in holders) SyncJobs.soon(context, rules.value)
     }
 
     /** Boleh menjadwalkan kiriman di latar belakang. */
@@ -403,6 +469,7 @@ class AndroidSyncer(
         offer.value = null
         refresh()
         changed()
+        look(true)
         return null
     }
 
@@ -489,6 +556,46 @@ class AndroidSyncer(
     override suspend fun queue() = io { library.syncQueue(9u) }
     override suspend fun history() = io { library.syncHistory(8u).map { it.ui() } }
     override suspend fun troubled() = io { library.syncTroubled(5u).map { it.ui() } }
+    // --- Foto yang hanya ada di NAS ---
+
+    override fun setShowsNas(on: Boolean) {
+        showsNas.value = on
+        scope.launch {
+            io { library.setNasShown(on) }
+            changed()
+            if (on) look(true)
+        }
+    }
+
+    override suspend fun onlyOnNas(ids: List<Long>) = io { library.nasOnly(ids) }
+
+    override suspend fun fetch(ids: List<Long>): String? = io {
+        for (id in ids) {
+            val media = library.fileRef(id)?.mediaId?.takeIf { it < 0 } ?: continue
+            asked { files.local(media) }.exceptionOrNull()?.let { return@io said(it) }
+        }
+        null
+    }
+
+    private fun said(e: Throwable) = (e as? SyncException.Shown)?.text ?: if (e is SyncException) "NAS tidak terjangkau. Coba lagi nanti." else "Belum berhasil. Coba sekali lagi."
+
+    override suspend fun dropFromNas(ids: List<Long>): NasDrop = io {
+        val keys = ids.mapNotNull { id -> library.fileRef(id)?.mediaId?.takeIf { it < 0 }?.let { library.nasRef(it) }?.sha }
+        asked { library.nasTrash(ids) }.fold({ NasDrop(it.done.toInt(), keys, it.kept.firstOrNull()) }, { NasDrop(0, keys, said(it)) })
+    }.also { if (it.done > 0) changed() }
+
+    override suspend fun nasTrash(): List<NasTrashInfo>? = asked { library.nasTrashed() }.getOrNull()?.map { NasTrashInfo(it.sha, it.name, it.size, it.at, it.until) }
+
+    override suspend fun nasTrashThumb(key: String) = asked {
+        library.nasTrashedThumb(key)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
+    }.getOrNull()
+
+    override suspend fun restoreOnNas(keys: List<String>): String? {
+        val r = asked { library.nasRestore(keys) }
+        changed()
+        return r.fold({ it.kept.firstOrNull() }, ::said)
+    }
+
     override suspend fun safeCount(ids: List<Long>) = io { library.syncSafeCount(ids).toInt() }
 
     private suspend fun <T> asked(block: () -> T): Result<T> = io { runCatching(block) }

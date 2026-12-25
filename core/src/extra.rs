@@ -1,8 +1,9 @@
 //! Arsip, terkunci, keterangan, album pintar, perjalanan, kilas balik, dan foto mirip.
 
-use rusqlite::{OptionalExtension, params, types::Value};
+use rusqlite::{Connection, OptionalExtension, params, types::Value};
 
 use crate::library::{PRESENT, SHOWN, lock, place_row};
+use crate::remote::OWN;
 use crate::{PhotoIndex, Result, dates, geo};
 
 /// Aturan album pintar. Di dalam satu kelompok cukup salah satu yang cocok, antar kelompok harus semuanya.
@@ -147,9 +148,7 @@ impl PhotoIndex {
         let mut c = lock(&self.writer);
         let tx = c.transaction()?;
         for (id, t) in ids.iter().zip(&taken) {
-            let day = t.div_euclid(86_400);
-            tx.prepare_cached("UPDATE photo SET taken = ?, day = ?, month = ?, taken_guess = 0, taken_set = 1 WHERE id = ?")?
-                .execute(params![t, day, dates::civil_from_days(day).1, id])?;
+            Self::write_taken(&tx, *id, *t)?;
         }
         tx.commit()?;
         Ok(())
@@ -160,8 +159,7 @@ impl PhotoIndex {
         let mut c = lock(&self.writer);
         let tx = c.transaction()?;
         for s in &spots {
-            let place = place_row(&tx, s.lat.zip(s.lon).and_then(|(a, b)| geo::lookup(a, b)))?;
-            tx.prepare_cached("UPDATE photo SET lat = ?, lon = ?, place_id = ?, place_set = 1 WHERE id = ?")?.execute(params![s.lat, s.lon, place, s.id])?;
+            Self::write_spot(&tx, s)?;
         }
         tx.commit()?;
         Ok(())
@@ -258,7 +256,7 @@ impl PhotoIndex {
                 let at = dates::days_from_civil(y - n, m, d.min(28)) as i32;
                 let found: Option<(i64, Option<i64>, Option<String>)> = c
                     .prepare_cached(&format!(
-                        "WITH w AS (SELECT p.* FROM photo p WHERE {SHOWN} AND p.screenshot = 0 AND p.day BETWEEN ?1 AND ?2)
+                        "WITH w AS (SELECT p.* FROM photo p WHERE {SHOWN} AND p.screenshot = 0 AND p.taken BETWEEN ?1 * 86400 AND ?2 * 86400 + 86399)
                          SELECT COUNT(*), (SELECT id FROM w ORDER BY favorite DESC, taken LIMIT 1),
                            (SELECT l.name FROM w JOIN place l ON l.id = w.place_id GROUP BY l.id ORDER BY COUNT(*) DESC LIMIT 1) FROM w"
                     ))?
@@ -298,7 +296,7 @@ impl PhotoIndex {
     /// Foto yang sidiknya belum ada, yang terbaru lebih dulu.
     pub fn pending_hashes(&self) -> Result<Vec<i64>> {
         let c = lock(&self.reader);
-        let mut s = c.prepare_cached("SELECT id FROM photo WHERE hash IS NULL AND trashed = 0 AND gone = 0 ORDER BY taken DESC, id DESC")?;
+        let mut s = c.prepare_cached(&format!("SELECT id FROM photo p WHERE hash IS NULL AND trashed = 0 AND gone = 0 AND {} ORDER BY taken DESC, id DESC", OWN))?;
         Ok(s.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -306,7 +304,7 @@ impl PhotoIndex {
     pub fn similar(&self) -> Result<Vec<Vec<i64>>> {
         let c = lock(&self.reader);
         let mut s = c.prepare_cached(&format!(
-            "SELECT p.id, p.taken, p.hash FROM photo p WHERE {PRESENT} AND p.archived = 0 AND p.video = 0 AND p.screenshot = 0 AND p.hash IS NOT NULL ORDER BY p.taken DESC, p.id DESC"
+            "SELECT p.id, p.taken, p.hash FROM photo p WHERE {PRESENT} AND p.archived = 0 AND p.video = 0 AND p.screenshot = 0 AND p.hash IS NOT NULL AND {OWN} ORDER BY p.taken DESC, p.id DESC"
         ))?;
         let rows: Vec<(i64, i64, i64)> = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
         let mut out: Vec<Vec<i64>> = vec![];
@@ -329,6 +327,19 @@ impl PhotoIndex {
 }
 
 impl PhotoIndex {
+    pub(crate) fn write_taken(c: &Connection, id: i64, t: i64) -> Result<()> {
+        let day = t.div_euclid(86_400);
+        c.prepare_cached("UPDATE photo SET taken = ?, day = ?, month = ?, taken_guess = 0, taken_set = 1 WHERE id = ?")?
+            .execute(params![t, day, dates::civil_from_days(day).1, id])?;
+        Ok(())
+    }
+
+    pub(crate) fn write_spot(c: &Connection, s: &Spot) -> Result<()> {
+        let place = place_row(c, s.lat.zip(s.lon).and_then(|(a, b)| geo::lookup(a, b)))?;
+        c.prepare_cached("UPDATE photo SET lat = ?, lon = ?, place_id = ?, place_set = 1 WHERE id = ?")?.execute(params![s.lat, s.lon, place, s.id])?;
+        Ok(())
+    }
+
     /// Menulis satu nilai (?1) untuk tiap foto (?2) dalam satu transaksi.
     fn each(&self, ids: &[i64], sql: &str, value: impl Fn(usize) -> i64) -> Result<()> {
         let mut c = lock(&self.writer);

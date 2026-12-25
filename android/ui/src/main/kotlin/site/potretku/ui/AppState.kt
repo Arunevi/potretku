@@ -283,12 +283,55 @@ class AppState(val backend: Backend, val scope: CoroutineScope) {
         }
     }
 
+    /** Menjalankan [run] setelah file asli yang hanya ada di NAS diambil. */
+    fun whole(ids: List<Long>, run: () -> Unit) = scope.launch {
+        val far = backend.syncer.onlyOnNas(ids)
+        if (far.isNotEmpty()) {
+            overlays.say("Mengambil ${many(far.size)} dari NAS", Glyph.Far)
+            backend.syncer.fetch(far)?.let {
+                overlays.say(it, Glyph.Far)
+                return@launch
+            }
+        }
+        run()
+    }
+
     fun trash(ids: List<Long>) = scope.launch {
-        val safe = backend.syncer.safeCount(ids)
-        if (!backend.trash(ids)) return@launch
+        val far = backend.syncer.onlyOnNas(ids)
+        if (far.isEmpty()) {
+            trash(emptyList(), ids)
+            return@launch
+        }
+        val here = ids - far.toSet()
+        overlays.confirm(
+            if (here.isEmpty()) "Buang ${many(far.size)} dari NAS?" else "Buang ${many(ids.size)}?",
+            "${if (here.isEmpty()) "Tidak ada di HP ini, jadi" else "${many(far.size)} hanya ada di NAS, jadi"} dipindahkan ke tempat sampah NAS dan hilang dari semua perangkat. " +
+                "Bisa dikembalikan dari halaman Sync ke NAS sebelum dihapus selamanya." + if (here.isEmpty()) "" else " Sisanya hanya dibuang dari HP ini.",
+            "Buang", true,
+        ) { scope.launch { trash(far, here) } }
+    }
+
+    private suspend fun trash(far: List<Long>, here: List<Long>) {
+        val safe = if (here.isEmpty()) 0 else backend.syncer.safeCount(here)
+        // Android bisa bertanya lagi untuk foto di HP. Kalau ditolak, yang di NAS juga tidak disentuh.
+        if (here.isNotEmpty() && !backend.trash(here)) return
+        val r = if (far.isEmpty()) null else backend.syncer.dropFromNas(far)
         selection.clear()
-        val kept = if (safe == ids.size) ". Salinan di NAS tetap ada." else ""
-        overlays.say("${many(ids.size)} masuk sampah, bisa dipulihkan 30 hari$kept", Glyph.Trash, "Urungkan") { scope.launch { backend.restore(ids) } }
+        val said = buildList {
+            if (here.isNotEmpty()) add("${many(here.size)} masuk sampah, bisa dipulihkan 30 hari" + if (safe == here.size) ". Salinan di NAS tetap ada" else "")
+            if (r != null && r.done > 0) add("${many(r.done)} masuk tempat sampah NAS")
+            r?.problem?.let { add(if (r.done > 0) "Sisanya tidak: $it" else it) }
+        }
+        if (here.isEmpty() && r?.done == 0) {
+            overlays.say(r.problem ?: "Belum ada yang dibuang", Glyph.Nas)
+            return
+        }
+        overlays.say(said.joinToString(". ") { it.trimEnd('.') } + ".", Glyph.Trash, "Urungkan") {
+            scope.launch {
+                if (here.isNotEmpty()) backend.restore(here)
+                if (r != null && r.done > 0) backend.syncer.restoreOnNas(r.keys)?.let { overlays.say(it, Glyph.Nas) }
+            }
+        }
     }
 
     fun restore(ids: List<Long>) = scope.launch {

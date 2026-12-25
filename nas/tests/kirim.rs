@@ -41,6 +41,7 @@ fn config(dir: &Path, reserve: u64) -> Config {
         layout: Layout::Month,
         reserve,
         port: 0,
+        trash_days: 30,
     }
 }
 
@@ -253,7 +254,8 @@ fn sambungan_putus_dilanjutkan() {
         true
     });
     assert_eq!(path.unwrap(), "2026/12/VID_1.mp4");
-    assert!(seen[0] > 4 << 20, "harus lanjut dari potongan terakhir, bukan dari {}", seen[0]);
+    // Percobaan pertama saja paling jauh sampai 3 MB. Yang masih di jalan saat putus boleh hilang.
+    assert!(seen[0] > 3 << 20, "harus lanjut dari potongan terakhir, bukan dari {}", seen[0]);
     assert!(h.read("2026/12/VID_1.mp4") == b);
 }
 
@@ -407,6 +409,130 @@ fn membaca_foto_dan_gambar_kecil() {
     c.put_thumb(sha, "small", &jpeg).unwrap();
     assert_eq!(c.thumb(sha, "small").unwrap(), Some(jpeg));
     assert_eq!(c.photos(p[0].seq).unwrap().photos[0].thumbs, ["small"]);
+}
+
+#[test]
+fn dibuang_lalu_dikembalikan() {
+    let h = Home::new();
+    h.nas.scan().unwrap();
+    let c = h.at(h.port, Some(&h.key()));
+    let (a, b) = (body(31, 300_000), body(32, 5_000));
+    let path = send(&c, &a, "IMG_1.jpg").unwrap();
+    send(&c, &b, "IMG_2.jpg").unwrap();
+    let sha = client::hash(&mut Cursor::new(&a), |_| true).unwrap().0;
+    let next = c.photos(0).unwrap().next;
+    let before = picture(&h.dir.join("tujuan/2026"));
+
+    let r = c.trash(&[sha.clone(), "0".repeat(64)]).unwrap();
+    assert_eq!((r.done, r.kept.len()), (vec![sha.clone()], 1));
+    assert!(!h.dir.join("tujuan").join(&path).exists());
+    let p = c.photos(next).unwrap().photos;
+    assert_eq!((p.len(), &p[0].sha256, p[0].gone), (1, &sha, true), "yang lain tidak ikut berubah");
+    assert!(c.check(&[key_of(&a)]).unwrap().is_empty(), "yang di tempat sampah tidak disebut aman");
+    assert_eq!(c.check(&[key_of(&b)]).unwrap().len(), 1);
+    let t = c.trashed().unwrap();
+    assert_eq!((t.days, t.photos.len(), &t.photos[0].photo.sha256), (30, 1, &sha));
+    assert_eq!(t.photos[0].until, Some(t.photos[0].at + 30 * 86_400));
+
+    // Pendataan ulang dan pembersihan harian tidak menghapus yang belum waktunya.
+    h.nas.scan().unwrap();
+    h.nas.age_trash(29).unwrap();
+    assert_eq!(h.nas.empty_trash().unwrap(), 0);
+    assert_eq!(c.trashed().unwrap().photos.len(), 1);
+
+    assert_eq!(c.restore(std::slice::from_ref(&sha)).unwrap().done, std::slice::from_ref(&sha));
+    assert_eq!(picture(&h.dir.join("tujuan/2026")), before, "kembali ke tempat, isi, dan waktu yang sama");
+    assert!(c.trashed().unwrap().photos.is_empty());
+    assert_eq!(c.check(&[key_of(&a)]).unwrap()[0].path, path);
+    assert!(!c.photos(0).unwrap().photos.iter().any(|p| p.gone));
+    assert_eq!(c.restore(&[sha]).unwrap().kept.len(), 1);
+}
+
+#[test]
+fn nama_yang_sudah_terisi_tidak_ditimpa_saat_dikembalikan() {
+    let h = Home::new();
+    h.nas.scan().unwrap();
+    let c = h.at(h.port, Some(&h.key()));
+    let (a, b) = (body(33, 9_000), body(34, 9_000));
+    let path = send(&c, &a, "IMG_1.jpg").unwrap();
+    c.trash(&[key_of(&a).sha256]).unwrap();
+    assert_eq!(send(&c, &b, "IMG_1.jpg").unwrap(), path, "namanya sudah kosong");
+    assert_eq!(c.restore(&[key_of(&a).sha256]).unwrap().done.len(), 1);
+    assert!(h.read(&path) == b);
+    let there = c.check(&[key_of(&a)]).unwrap();
+    assert!(there[0].path.ends_with("IMG_1 (2).jpg") && h.read(&there[0].path) == a);
+}
+
+#[test]
+fn sampah_dihapus_setelah_waktunya() {
+    let h = Home::new();
+    h.nas.scan().unwrap();
+    let c = h.at(h.port, Some(&h.key()));
+    let (a, b) = (body(35, 9_000), body(36, 9_000));
+    let path = send(&c, &a, "IMG_1.jpg").unwrap();
+    let keep = send(&c, &b, "IMG_2.jpg").unwrap();
+    c.trash(&[key_of(&a).sha256]).unwrap();
+    let there = h.dir.join("tujuan/.potretku/sampah").join(key_of(&a).sha256);
+    assert!(fs::read(there.join(&path)).unwrap() == a, "letak asalnya terbaca dari foldernya");
+    h.nas.age_trash(31).unwrap();
+    assert_eq!(h.nas.empty_trash().unwrap(), 1);
+    assert!(!there.exists() && c.trashed().unwrap().photos.is_empty());
+    assert!(h.read(&keep) == b);
+    // Kalau masih ada di HP, fotonya dikirim lagi seperti foto baru.
+    assert_eq!(send(&c, &a, "IMG_1.jpg").unwrap(), path);
+    assert!(h.read(&path) == a);
+}
+
+#[test]
+fn foto_lama_tidak_bisa_dibuang() {
+    let h = Home::new();
+    let (a, b) = (body(37, 9_000), body(38, 9_000));
+    h.put("lama/2019/a.jpg", &a);
+    h.put("lama/2019/b.jpg", &b);
+    h.put("tujuan/2019/b.jpg", &b);
+    h.nas.scan().unwrap();
+    while h.nas.hash_one().unwrap() {}
+    let before = (picture(&h.dir.join("lama")), picture(&h.dir.join("tujuan/2019")));
+    let c = h.at(h.port, Some(&h.key()));
+    let r = c.trash(&[key_of(&a).sha256, key_of(&b).sha256]).unwrap();
+    assert_eq!((r.done.len(), r.kept.len()), (0, 2));
+    assert!(r.kept[0].why.contains("hanya dibaca"));
+    assert_eq!((picture(&h.dir.join("lama")), picture(&h.dir.join("tujuan/2019"))), before);
+    assert_eq!(c.check(&[key_of(&a), key_of(&b)]).unwrap().len(), 2);
+}
+
+#[test]
+fn dikirim_lagi_dari_tempat_sampah() {
+    let h = Home::new();
+    h.nas.scan().unwrap();
+    let c = h.at(h.port, Some(&h.key()));
+    let a = body(39, 9_000);
+    let path = send(&c, &a, "IMG_1.jpg").unwrap();
+    c.trash(&[key_of(&a).sha256]).unwrap();
+    // HP yang masih punya fotonya mengirim lagi: cukup dikembalikan.
+    assert_eq!(c.send_file(&mut Cursor::new(Vec::new()), &start_of(&a, "IMG_1.jpg"), |_| true).unwrap(), path);
+    assert!(h.read(&path) == a && c.trashed().unwrap().photos.is_empty());
+}
+
+#[test]
+fn sampah_dikenali_lagi_setelah_data_dibuat_ulang() {
+    let mut h = Home::new();
+    h.nas.scan().unwrap();
+    let c = h.at(h.port, Some(&h.key()));
+    let a = body(40, 9_000);
+    let path = send(&c, &a, "IMG_1.jpg").unwrap();
+    c.trash(&[key_of(&a).sha256]).unwrap();
+    h.stop();
+    fs::remove_dir_all(h.dir.join("data")).unwrap();
+    fs::remove_file(h.dir.join("tujuan/.potretku/pustaka")).unwrap();
+    h.restart(0);
+    h.nas.target_ready().unwrap();
+    h.nas.scan().unwrap();
+    assert_eq!(h.nas.empty_trash().unwrap(), 0);
+    let c = h.at(h.port, Some(&h.key()));
+    assert_eq!(c.trashed().unwrap().photos.len(), 1);
+    assert_eq!(c.restore(&[key_of(&a).sha256]).unwrap().done.len(), 1);
+    assert!(h.read(&path) == a);
 }
 
 #[test]

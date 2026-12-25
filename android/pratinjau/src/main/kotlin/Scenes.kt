@@ -39,6 +39,10 @@ fun scenes(out: File, images: SampleImages): Map<String, () -> Stage> = mapOf(
         s.drag(200f, 700f, 200f, 480f, 6); s.frames(12); s.shot("utama-2-gulir"); s.frames(200)
         s.drag(100f, 300f, 330f, 520f, 8, hold = 26); s.frames(20); s.shot("utama-3-pilih")
         app.back(); s.frames(20)
+        // Ditahan di dekat tepi bawah tanpa digeser: tetap satu foto, walau gridnya bisa bergulir sendiri di sana.
+        s.drag(100f, 770f, 100f, 770f, 1, hold = 90); s.frames(10); s.shot("utama-3b-tahan")
+        check(app.selection.ids.size == 1) { "Yang terpilih ${app.selection.ids.size} foto, padahal jarinya diam" }
+        app.back(); s.frames(20)
         app.pick(Tab.Albums); s.frames(30); s.shot("utama-4-album")
         app.push(Route.Grid(Source.Album(2), "Liburan Bali", 2)); s.frames(5); s.shot("utama-5-masuk"); s.frames(40); s.shot("utama-6-isi")
         app.back(); s.frames(40); app.push(Route.Settings); s.frames(40); s.shot("utama-7-atur")
@@ -163,6 +167,20 @@ app.changeTheme(ThemeChoice.Dark); repeat(40) { Thread.sleep(8); s.frames(1) }; 
         app.changeTheme(ThemeChoice.Dark); app.openSync(); f.view.value = f.view.value.copy(status = SyncStatus.NasAway, now = null, troubled = 3); s.frames(80); s.shot("sync-b-gelap")
         f.view.value = f.view.value.copy(status = SyncStatus.Done, safe = 11_842, queued = 0, troubled = 0); s.frames(80); s.shot("sync-c-beres")
         f.view.value = f.view.value.copy(partial = true); s.frames(80); s.shot("sync-d-sebagian")
+        s
+    },
+    "nas" to {
+        val (s, app) = whole(out, images)
+        val f = app.backend.syncer as FakeSyncer
+        f.ready(); f.view.value = f.view.value.copy(status = SyncStatus.Done, queued = 0); f.far = (2L..4000L step 3).toSet()
+        (app.backend.revision as androidx.compose.runtime.MutableIntState).intValue++; s.frames(60); s.shot("nas-1-foto")
+        s.tap(238f, 390f); s.frames(40); s.drag(200f, 500f, 200f, 250f, 8); s.frames(40); s.drag(200f, 700f, 200f, 450f, 8); s.frames(40); s.shot("nas-2-info"); app.back(); s.frames(40); app.back(); s.frames(40)
+        val far = f.far.first()
+        app.trash(listOf(far, 1L)); s.frames(50); s.shot("nas-3-tanya")
+        check(1L !in (app.backend as FakeBackend).trashed && f.gone.isEmpty()) { "Foto dibuang sebelum disetujui" }
+        app.back(); s.frames(40)
+        app.push(Route.Sync); s.frames(50); s.drag(200f, 760f, 200f, 100f, 12, hold = 1); s.frames(60); s.drag(200f, 760f, 200f, 100f, 12, hold = 1); s.frames(90); s.shot("nas-4-atur")
+        nasTrashSheet(app); s.frames(60); s.shot("nas-5-sampah")
         s
     },
     "gelap" to {

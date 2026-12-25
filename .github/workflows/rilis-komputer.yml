@@ -1,0 +1,96 @@
+# Membangun installer Mac dan Windows dan menerbitkannya di halaman Releases. Dijalankan manual dari main.
+name: Rilis komputer
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+# Kelompok yang sama dengan rilis HP, karena keduanya menulis terbaru.json.
+concurrency:
+  group: rilis
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bangun:
+    name: Installer (${{ matrix.os }})
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        os: [macos-15-intel, windows-2025]
+    runs-on: ${{ matrix.os }}
+    env:
+      TAURI: npx --yes @tauri-apps/cli@2.13.1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            komputer/target
+          key: komputer-rilis
+          restore-keys: komputer-apl-${{ matrix.os }}-
+      - name: Bangun
+        working-directory: komputer/aplikasi
+        run: |
+          versi=$(sed -nE '0,/^version/s/^version = "([^"]+)".*/\1/p' ../Cargo.toml)
+          mkdir -p "$RUNNER_TEMP/jadi"
+          if [ "$RUNNER_OS" = macOS ]; then
+            rustup target add x86_64-apple-darwin aarch64-apple-darwin
+            T=../target/universal-apple-darwin/release/bundle
+            rm -rf "$T"
+            $TAURI build --ci --target universal-apple-darwin --bundles app,dmg
+            codesign --verify --deep --strict "$T/macos/Potretku.app"
+            [ "$(plutil -extract CFBundleShortVersionString raw "$T/macos/Potretku.app/Contents/Info.plist")" = "$versi" ]
+            cp "$T"/dmg/*.dmg "$RUNNER_TEMP/jadi/Potretku-$versi-mac.dmg"
+            tar -czf "$RUNNER_TEMP/jadi/Potretku-$versi-pembaruan-mac.tar.gz" -C "$T/macos" Potretku.app
+          else
+            T=../target/release/bundle/nsis
+            rm -rf "$T"
+            $TAURI build --ci
+            cp "$T"/*_"$versi"_*-setup.exe "$RUNNER_TEMP/jadi/Potretku-$versi-windows.exe"
+          fi
+          ls -l "$RUNNER_TEMP/jadi"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jadi-${{ runner.os }}
+          path: ${{ runner.temp }}/jadi/*
+          if-no-files-found: error
+
+  terbitkan:
+    name: Terbitkan
+    needs: bangun
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: jadi
+          merge-multiple: true
+      - name: Tandai dan terbitkan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE: ${{ secrets.POTRETKU_KEYSTORE_BASE64 }}
+          POTRETKU_KEY_PASSWORD: ${{ secrets.POTRETKU_KEY_PASSWORD }}
+        run: |
+          versi=$(sed -nE '0,/^version/s/^version = "([^"]+)".*/\1/p' komputer/Cargo.toml)
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/kunci.p12"
+          export POTRETKU_KEYSTORE="$RUNNER_TEMP/kunci.p12"
+          # Aplikasi yang sudah terpasang hanya menerima kunci ini.
+          [ "$(python3 alat/tanda_komputer.py kunci)" = "$(jq -r .plugins.updater.pubkey komputer/aplikasi/tauri.conf.json)" ] || { echo "Kunci pembaruan tidak cocok." >&2; exit 1; }
+          rilis="https://github.com/$GITHUB_REPOSITORY/releases"
+          kode=$(curl -sSL --retry 3 -o daftar.json -w '%{http_code}' "$rilis/latest/download/terbaru.json")
+          case $kode in 200) ;; 404) echo '{}' > daftar.json ;; *) echo "Daftar versi lama tidak terbaca ($kode)." >&2; exit 1 ;; esac
+          for d in mac:Potretku-$versi-pembaruan-mac.tar.gz windows:Potretku-$versi-windows.exe; do
+            f=${d#*:}
+            TANDA=$(python3 alat/tanda_komputer.py tanda "jadi/$f" "$versi") \
+              python3 alat/buat_daftar_versi.py "${d%%:*}" "jadi/$f" "$versi" "$rilis/download/v$versi/$f" "alat/catatan-rilis/$versi.md" daftar.json > baru.json
+            mv baru.json daftar.json
+          done
+          rm "$POTRETKU_KEYSTORE"
+          mv daftar.json terbaru.json
+          jq . terbaru.json
+          sha256sum jadi/*
+          gh release create "v$versi" jadi/* terbaru.json --target "$GITHUB_SHA" --title "Potretku $versi" --notes-file "alat/catatan-rilis/$versi.md"

@@ -34,27 +34,39 @@ class MediaScanner(private val context: Context, private val library: PhotoIndex
         var changed = 0
         if (since != generation) {
             val where = if (since < 0) onlyMedia else "$onlyMedia AND ${MediaColumns.GENERATION_MODIFIED} > $since"
-            query(COLUMNS, where, "${MediaColumns.DATE_MODIFIED} DESC")?.use { c ->
-                val read = Reader(c)
-                val batch = ArrayList<MediaItem>(BATCH)
-                while (c.moveToNext()) {
-                    batch += read.item()
-                    if (batch.size == BATCH) {
-                        changed += library.upsert(batch).toInt()
-                        batch.clear()
-                        if (changed > 0) onBatch()
-                    }
-                }
-                changed += library.upsert(batch).toInt()
-            } ?: return changed > 0
+            changed += take(where, onBatch)
         }
-        val ids = query(arrayOf(MediaColumns._ID), onlyMedia, null)?.use { c -> LongArray(c.count) { c.moveToNext(); c.getLong(0) } } ?: return changed > 0
+        val ids = query(arrayOf(MediaColumns._ID), onlyMedia, null)?.use { c -> LongArray(c.count) { c.moveToNext(); c.getLong(0) } } ?: throw silent()
+        // Jaring terakhir: yang ada di HP tapi belum tercatat tetap dibaca, walau Android tidak menganggapnya berubah.
+        // Foto yang tidak tercatat tidak akan pernah dikirim ke NAS.
+        for (some in library.unknown(ids.asList()).chunked(500)) {
+            changed += take("$onlyMedia AND ${MediaColumns._ID} IN (${some.joinToString()})", onBatch)
+        }
         changed += library.retain(ids.asList()).toInt()
         library.setSetting("media.versi", version)
         library.setSetting("media.izin", access.name)
         library.setSetting("media.generasi", generation.toString())
         return changed > 0
     }
+
+    /** Menyalin semua yang cocok. Mengembalikan jumlah yang berubah. */
+    private fun take(where: String, onBatch: () -> Unit): Int = query(COLUMNS, where, "${MediaColumns.DATE_MODIFIED} DESC")?.use { c ->
+        var changed = 0
+        val read = Reader(c)
+        val batch = ArrayList<MediaItem>(BATCH)
+        while (c.moveToNext()) {
+            batch += read.item()
+            if (batch.size == BATCH) {
+                changed += library.upsert(batch).toInt()
+                batch.clear()
+                if (changed > 0) onBatch()
+            }
+        }
+        changed + library.upsert(batch).toInt()
+    } ?: throw silent()
+
+    /** Tanpa jawaban, isi galeri belum diketahui. Itu tidak boleh terbaca sebagai "tidak ada foto baru". */
+    private fun silent() = IllegalStateException("Android tidak menjawab daftar fotonya")
 
     /** Isi galeri berbeda setelah izin berubah, jadi pemindaian berikutnya harus dari awal. */
     fun forget() = library.setSetting("media.generasi", "-1")
@@ -123,7 +135,8 @@ class MediaScanner(private val context: Context, private val library: PhotoIndex
             MediaColumns.DATE_TAKEN, MediaColumns.DATE_MODIFIED, MediaColumns.IS_TRASHED, MediaColumns.DATE_EXPIRES, FileColumns.MEDIA_TYPE,
         )
 
-        fun uri(mediaId: Long, video: Boolean): Uri =
+        /** Nomor negatif berarti fotonya hanya ada di NAS. */
+        fun uri(mediaId: Long, video: Boolean): Uri = if (mediaId < 0) NasProvider.uri(mediaId) else
             ContentUris.withAppendedId(if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId)
     }
 }

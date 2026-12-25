@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>id</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+    <key>NSAllowsArbitraryLoadsInWebContent</key>
+    <true/>
+  </dict>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Untuk menampilkan foto di folder yang kamu pilih.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Untuk menampilkan foto di folder yang kamu pilih.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Untuk menampilkan foto di folder yang kamu pilih.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>Untuk menampilkan foto di folder NAS yang kamu pilih.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Untuk menampilkan foto di folder yang kamu pilih.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Untuk mengambil foto dari NAS di rumahmu.</string>
+</dict>
+</plist>

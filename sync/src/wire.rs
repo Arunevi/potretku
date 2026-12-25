@@ -12,6 +12,8 @@ pub const CHANGES_MAX: usize = 1_000;
 /// Potongan kiriman terbesar yang diterima NAS.
 pub const CHUNK: u32 = 8 << 20;
 pub const THUMB_MAX: usize = 4 << 20;
+/// Paling banyak foto dalam satu permintaan ke tempat sampah.
+pub const TRASH_MAX: usize = 500;
 
 pub mod code {
     pub const BAD_REQUEST: &str = "bad_request";
@@ -244,6 +246,43 @@ pub struct PhotoPage {
     pub photos: Vec<NasPhoto>,
     pub next: i64,
     pub more: bool,
+}
+
+/// Foto yang dibuang ke tempat sampah NAS, atau dikembalikan dari sana.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TrashRequest {
+    pub photos: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Kept {
+    pub sha256: String,
+    /// Kalimat untuk pengguna.
+    pub why: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TrashReply {
+    pub done: Vec<String>,
+    /// Yang tidak dikerjakan, dan alasannya.
+    pub kept: Vec<Kept>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Trashed {
+    /// Kapan dibuang, detik Unix.
+    pub at: i64,
+    /// Kapan dihapus selamanya, detik Unix. Tidak ada kalau disimpan terus.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<i64>,
+    pub photo: NasPhoto,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TrashList {
+    /// Lama disimpan di tempat sampah, hari. 0 kalau disimpan terus.
+    pub days: u32,
+    pub photos: Vec<Trashed>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
