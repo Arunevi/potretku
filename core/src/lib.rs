@@ -8,6 +8,7 @@ mod geo;
 mod library;
 pub mod meta;
 mod search;
+mod share;
 mod sync;
 
 use std::fs::File;
@@ -18,6 +19,7 @@ pub use extra::*;
 pub use library::*;
 pub use meta::Meta;
 pub use search::{Chip, ChipKind};
+pub use share::*;
 pub use sync::*;
 
 uniffi::setup_scaffolding!();

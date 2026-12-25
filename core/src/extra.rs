@@ -1,6 +1,6 @@
 //! Arsip, terkunci, keterangan, album pintar, perjalanan, kilas balik, dan foto mirip.
 
-use rusqlite::{OptionalExtension, params, types::Value};
+use rusqlite::{Connection, OptionalExtension, params, types::Value};
 
 use crate::library::{PRESENT, SHOWN, lock, place_row};
 use crate::{PhotoIndex, Result, dates, geo};
@@ -133,9 +133,7 @@ impl PhotoIndex {
         let mut c = lock(&self.writer);
         let tx = c.transaction()?;
         for (id, t) in ids.iter().zip(&taken) {
-            let day = t.div_euclid(86_400);
-            tx.prepare_cached("UPDATE photo SET taken = ?, day = ?, month = ?, taken_guess = 0, taken_set = 1 WHERE id = ?")?
-                .execute(params![t, day, dates::civil_from_days(day).1, id])?;
+            Self::write_taken(&tx, *id, *t)?;
         }
         tx.commit()?;
         Ok(())
@@ -146,8 +144,7 @@ impl PhotoIndex {
         let mut c = lock(&self.writer);
         let tx = c.transaction()?;
         for s in &spots {
-            let place = place_row(&tx, s.lat.zip(s.lon).and_then(|(a, b)| geo::lookup(a, b)))?;
-            tx.prepare_cached("UPDATE photo SET lat = ?, lon = ?, place_id = ?, place_set = 1 WHERE id = ?")?.execute(params![s.lat, s.lon, place, s.id])?;
+            Self::write_spot(&tx, s)?;
         }
         tx.commit()?;
         Ok(())
@@ -315,6 +312,19 @@ impl PhotoIndex {
 }
 
 impl PhotoIndex {
+    pub(crate) fn write_taken(c: &Connection, id: i64, t: i64) -> Result<()> {
+        let day = t.div_euclid(86_400);
+        c.prepare_cached("UPDATE photo SET taken = ?, day = ?, month = ?, taken_guess = 0, taken_set = 1 WHERE id = ?")?
+            .execute(params![t, day, dates::civil_from_days(day).1, id])?;
+        Ok(())
+    }
+
+    pub(crate) fn write_spot(c: &Connection, s: &Spot) -> Result<()> {
+        let place = place_row(c, s.lat.zip(s.lon).and_then(|(a, b)| geo::lookup(a, b)))?;
+        c.prepare_cached("UPDATE photo SET lat = ?, lon = ?, place_id = ?, place_set = 1 WHERE id = ?")?.execute(params![s.lat, s.lon, place, s.id])?;
+        Ok(())
+    }
+
     /// Menulis satu nilai (?1) untuk tiap foto (?2) dalam satu transaksi.
     fn each(&self, ids: &[i64], sql: &str, value: impl Fn(usize) -> i64) -> Result<()> {
         let mut c = lock(&self.writer);

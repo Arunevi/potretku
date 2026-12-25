@@ -281,6 +281,7 @@ impl PhotoIndex {
             tx.commit()?;
         }
         c.execute_batch(crate::sync::SCHEMA)?;
+        c.execute_batch(crate::share::SCHEMA)?;
         Ok(Arc::new(Self { reader: Mutex::new(connect(&path)?), files: Mutex::new(connect(&path)?), writer: Mutex::new(c) }))
     }
 

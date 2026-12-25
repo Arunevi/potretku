@@ -714,6 +714,7 @@ dependencies = [
  "kamadak-exif",
  "potretku-sync",
  "rusqlite",
+ "serde_json",
  "thiserror",
  "uniffi",
 ]

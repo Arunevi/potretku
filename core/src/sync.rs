@@ -610,6 +610,10 @@ impl PhotoIndex {
             if (check || due) && self.recheck(&nas, host)? > 0 {
                 while self.sync_batch(&nas, host)? {}
             }
+            // Fotonya sudah aman, jadi gagal menyamakan album cukup dicoba lagi di putaran berikutnya.
+            if self.share(&nas).unwrap_or(false) {
+                host.changed();
+            }
             Ok(())
         };
         match go() {
