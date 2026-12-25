@@ -159,7 +159,9 @@ fun main(args: Array<String>) {
     val only = args.getOrNull(1)
     scenes(out, images).filter { only == null || it.key in only.split(",") }.forEach { (n, f) ->
         val t = System.nanoTime()
-        val s = f()
+        // Compose juga bekerja di utas tampilan milik Java. Kalau digambar dari utas lain, keduanya bisa saling menunggu selamanya.
+        lateinit var s: Stage
+        javax.swing.SwingUtilities.invokeAndWait { s = f() }
         val d = s.times.drop(5).sorted()
         println("%-12s %5.0f ms, frame tengah %.1f ms, p95 %.1f ms".format(n, (System.nanoTime() - t) / 1e6, d[d.size / 2], d[(d.size * 0.95).toInt()]))
         s.close()
