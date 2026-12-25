@@ -11,6 +11,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::face::{FaceBox, FoundFace, MODEL, PRINT, group};
 use crate::library::{SHOWN, lock};
+use crate::remote::OWN;
 use crate::{PhotoIndex, Result};
 
 const SCHEMA: &str = "
@@ -204,7 +205,7 @@ impl PhotoIndex {
         let c = lock(&self.reader);
         let mut s = c.prepare_cached(&format!(
             "SELECT p.id, p.media_id FROM photo p LEFT JOIN face_scan s ON s.photo_id = p.id
-             WHERE {} AND (s.photo_id IS NULL OR s.modified <> p.modified OR s.model <> {MODEL}) ORDER BY p.taken DESC, p.id DESC LIMIT ?",
+             WHERE {} AND {OWN} AND (s.photo_id IS NULL OR s.modified <> p.modified OR s.model <> {MODEL}) ORDER BY p.taken DESC, p.id DESC LIMIT ?",
             scannable()
         ))?;
         Ok(s.query_map([limit], |r| Ok(PendingFace { id: r.get(0)?, media_id: r.get(1)? }))?.collect::<rusqlite::Result<_>>()?)
@@ -213,7 +214,7 @@ impl PhotoIndex {
     pub fn face_progress(&self) -> Result<FaceProgress> {
         let c = lock(&self.reader);
         let mut s = c.prepare_cached(&format!(
-            "SELECT TOTAL(s.photo_id IS NULL OR s.modified <> p.modified OR s.model <> {MODEL}), COUNT(*) FROM photo p LEFT JOIN face_scan s ON s.photo_id = p.id WHERE {}",
+            "SELECT TOTAL(s.photo_id IS NULL OR s.modified <> p.modified OR s.model <> {MODEL}), COUNT(*) FROM photo p LEFT JOIN face_scan s ON s.photo_id = p.id WHERE {} AND {OWN}",
             scannable()
         ))?;
         Ok(s.query_row([], |r| Ok(FaceProgress { left: r.get::<_, f64>(0)? as i64, total: r.get(1)? }))?)

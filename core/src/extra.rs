@@ -295,7 +295,7 @@ impl PhotoIndex {
     /// Foto yang sidiknya belum ada, yang terbaru lebih dulu.
     pub fn pending_hashes(&self) -> Result<Vec<i64>> {
         let c = lock(&self.reader);
-        let mut s = c.prepare_cached("SELECT id FROM photo WHERE hash IS NULL AND trashed = 0 AND gone = 0 ORDER BY taken DESC, id DESC")?;
+        let mut s = c.prepare_cached(&format!("SELECT id FROM photo p WHERE hash IS NULL AND trashed = 0 AND gone = 0 AND {} ORDER BY taken DESC, id DESC", crate::remote::OWN))?;
         Ok(s.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 

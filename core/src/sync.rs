@@ -1,6 +1,7 @@
 //! Mengirim foto HP ke NAS. Antreannya ada di indeks foto, bahasanya di `docs/aturan-nas.md`.
 
 use std::fs::File;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -194,7 +195,7 @@ impl Drop for Turn {
     }
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
@@ -209,7 +210,7 @@ fn number(c: &Connection, key: &str) -> Result<i64> {
 /// Foto yang ikut dikirim: tidak di sampah, tidak terkunci, dan foldernya tidak dimatikan.
 fn wanted(c: &Connection) -> Result<String> {
     let videos = if setting(c, VIDEOS)?.as_deref() == Some("0") { " AND p.video = 0" } else { "" };
-    Ok(format!("{PRESENT}{videos} AND p.media_id IS NOT NULL AND p.bucket_id NOT IN (SELECT bucket_id FROM sync_skip)"))
+    Ok(format!("{PRESENT}{videos} AND p.media_id >= 0 AND p.bucket_id NOT IN (SELECT bucket_id FROM sync_skip)"))
 }
 
 /// Syarat SQL untuk foto yang belum aman di NAS. Selalu salah selama sync belum dimulai.
@@ -238,13 +239,25 @@ struct Item {
 }
 
 impl PhotoIndex {
-    fn nas(&self) -> Result<Option<Result<Nas, Fault>>> {
-        let c = lock(&self.reader);
-        let (Some(a), Some(k)) = (setting(&c, ADDRESS)?, setting(&c, KEY)?) else { return Ok(None) };
-        Ok(Some(Nas::new(&a, Some(&k))))
+    fn nas(&self) -> Result<Option<Result<Arc<Nas>, Fault>>> {
+        let (a, k) = {
+            let c = lock(&self.reader);
+            let (Some(a), Some(k)) = (setting(&c, ADDRESS)?, setting(&c, KEY)?) else { return Ok(None) };
+            (a, k)
+        };
+        // Sambungannya dipakai ulang, karena membuka yang baru lewat Tailscale terasa lama.
+        let mut link = self.link.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((.., n)) = link.as_ref().filter(|l| l.0 == a && l.1 == k) {
+            return Ok(Some(Ok(n.clone())));
+        }
+        Ok(Some(Nas::new(&a, Some(&k)).map(|n| {
+            let n = Arc::new(n);
+            *link = Some((a, k, n.clone()));
+            n
+        })))
     }
 
-    fn paired(&self) -> std::result::Result<Nas, SyncError> {
+    pub(crate) fn paired(&self) -> std::result::Result<Arc<Nas>, SyncError> {
         match self.nas()? {
             Some(n) => Ok(n?),
             None => Err(SyncError::Shown { text: "HP ini belum dipasangkan ke NAS.".into() }),
@@ -428,7 +441,7 @@ impl PhotoIndex {
     fn recheck(&self, nas: &Nas, host: &dyn SyncHost) -> std::result::Result<u32, Halt> {
         let all: Vec<(i64, FileKey)> = {
             let c = lock(&self.reader);
-            let mut s = c.prepare("SELECT photo_id, sha, bytes FROM sync_item WHERE safe = 1 AND sha IS NOT NULL")?;
+            let mut s = c.prepare("SELECT photo_id, sha, bytes FROM sync_item JOIN photo p ON p.id = photo_id WHERE safe = 1 AND sha IS NOT NULL AND p.media_id >= 0")?;
             let v = s.query_map([], |r| Ok((r.get(0)?, FileKey { sha256: r.get(1)?, size: r.get::<_, i64>(2)? as u64 })))?;
             v.collect::<rusqlite::Result<_>>()?
         };
@@ -571,6 +584,7 @@ impl PhotoIndex {
         self.put(NAME, &p.name)?;
         self.put(ADDRESS, nas.address())?;
         self.put(KEY, &p.key)?;
+        self.away.store(0, SeqCst);
         for k in [LAST_DONE, LAST_CHECK, STARTED] {
             self.put(k, "0")?;
         }
@@ -585,10 +599,13 @@ impl PhotoIndex {
         {
             let _ = nas.remove_device(me.id);
         }
-        let c = lock(&self.writer);
-        c.execute("DELETE FROM setting WHERE key IN (?,?,?,?,?,?)", [ADDRESS, KEY, NAME, STARTED, LAST_DONE, LAST_CHECK])?;
-        c.execute("UPDATE sync_item SET safe = 0, path = NULL, tries = 0, next_try = 0", [])?;
-        Ok(())
+        {
+            let c = lock(&self.writer);
+            c.execute("DELETE FROM setting WHERE key IN (?,?,?,?,?,?)", [ADDRESS, KEY, NAME, STARTED, LAST_DONE, LAST_CHECK])?;
+            c.execute("UPDATE sync_item SET safe = 0, path = NULL, tries = 0, next_try = 0", [])?;
+        }
+        self.drop_remote()?;
+        self.stop_sharing()
     }
 
     /// Mengirim sampai antreannya habis atau diminta berhenti. Menunggu lama, jadi jangan di utas tampilan.
@@ -605,13 +622,18 @@ impl PhotoIndex {
         let host = host.as_ref();
         let go = || -> std::result::Result<(), Halt> {
             nas.hello()?;
+            self.away.store(0, SeqCst);
+            // Foto NAS tampil lebih dulu, karena kiriman pertama bisa berjam-jam. Gagal di sini tidak menahan kiriman.
+            if self.receive(&nas).is_ok() && self.arrange()? {
+                host.changed();
+            }
             while self.sync_batch(&nas, host)? {}
             let due = now() - number(&lock(&self.reader), LAST_CHECK)? > 86_400;
             if (check || due) && self.recheck(&nas, host)? > 0 {
                 while self.sync_batch(&nas, host)? {}
             }
             // Fotonya sudah aman, jadi gagal menyamakan album cukup dicoba lagi di putaran berikutnya.
-            if self.share(&nas, true).unwrap_or(false) {
+            if self.arrange()? | self.share(&nas, true).unwrap_or(false) {
                 host.changed();
             }
             Ok(())
@@ -664,7 +686,7 @@ impl PhotoIndex {
 
     /// Kiriman terakhir yang selesai.
     pub fn sync_history(&self, limit: u32) -> Result<Vec<SyncEntry>> {
-        self.entries("s.safe = 1 ORDER BY s.at DESC, p.id DESC", limit)
+        self.entries("s.safe = 1 AND p.media_id >= 0 ORDER BY s.at DESC, p.id DESC", limit)
     }
 
     /// Foto yang gagal dan menunggu dicoba lagi.
@@ -704,6 +726,7 @@ impl PhotoIndex {
         let all = self.folders()?;
         Ok(all
             .into_iter()
+            .filter(|f| !f.path.starts_with(crate::ON_NAS))
             .map(|f| SyncFolder { on: !off.contains(&f.bucket_id), bucket_id: f.bucket_id, name: f.name, path: f.path, count: f.count, cover: f.cover })
             .collect())
     }

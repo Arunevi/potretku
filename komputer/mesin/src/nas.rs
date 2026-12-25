@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use potretku_core::{KnownFile, Located, MediaItem, Meta, MetaRow};
+use potretku_core::{KnownFile, Located, MediaItem, Meta, MetaRow, nas_folder};
 use potretku_gambar::{Batas, Gambar};
 use potretku_sync::client::{self, Fault, Nas};
 use potretku_sync::wire::{DeviceKind, NasPhoto, Status, code};
@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use crate::pindai::nomor;
 use crate::{Galat, Hasil, KECIL, Mesin, alamat, di_jaringan, kunci};
 
-pub(crate) const AWALAN: &str = "nas:/";
+pub(crate) const AWALAN: &str = potretku_core::ON_NAS;
 /// Isi asli yang disimpan sementara di komputer ini, supaya foto yang baru dilihat tidak diambil lagi.
 const SIMPAN_PALING: u64 = 4 << 30;
 /// Video yang lebih besar dari ini tidak diunduh utuh hanya untuk gambar kecilnya.
@@ -98,22 +98,10 @@ fn sidik_file(p: &Path) -> Option<String> {
     client::hash(&mut File::open(p).ok()?, |_| true).ok().map(|h| h.0)
 }
 
-/// Folder yang tampil di Potretku. Susunan tahun dan bulan tidak dijadikan ratusan folder.
-fn folder_tampil(akar: &str, letak: &str, nama_nas: &str) -> (String, String) {
-    let mut d: Vec<&str> = letak.split('/').collect();
-    d.pop();
-    while d.last().is_some_and(|x| x.chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | '_' | '.'))) {
-        d.pop();
-    }
-    let kunci = format!("{AWALAN}{akar}/{}", d.join("/"));
-    let nama = d.last().map_or_else(|| if akar == "new" { format!("Foto di {nama_nas}") } else { akar.to_string() }, |d| d.to_string());
-    (kunci, nama)
-}
-
 fn jadi_item(p: &NasPhoto, nama_nas: &str) -> Option<(MediaItem, Meta)> {
     let f = p.files.first()?;
     let nama = f.path.rsplit('/').next()?.to_string();
-    let (kunci, bucket) = folder_tampil(&f.root, &f.path, nama_nas);
+    let (kunci, bucket) = nas_folder(&f.root, &f.path, nama_nas);
     let letak = format!("{}/{}", f.root, f.path);
     let angka = |v: Option<u32>| v.unwrap_or(0).min(1 << 20) as i32;
     let item = MediaItem {
@@ -820,15 +808,15 @@ impl Mesin {
 
 #[cfg(test)]
 mod tests {
-    use super::folder_tampil;
+    use potretku_core::nas_folder;
 
     #[test]
     fn folder_tahun_dan_bulan_disatukan() {
-        let f = |a, l| folder_tampil(a, l, "NAS").1;
+        let f = |a, l| nas_folder(a, l, "NAS").1;
         assert_eq!(f("new", "2026/12/IMG_1.jpg"), "Foto di NAS");
         assert_eq!(f("Foto Lama", "2019/08/a.jpg"), "Foto Lama");
         assert_eq!(f("Foto Lama", "Bali 2019/a.jpg"), "Bali 2019");
         assert_eq!(f("Foto Lama", "Keluarga/2019-08/a.jpg"), "Keluarga");
-        assert_eq!(folder_tampil("new", "2025/01/a.jpg", "NAS").0, folder_tampil("new", "2026/12/b.jpg", "NAS").0);
+        assert_eq!(nas_folder("new", "2025/01/a.jpg", "NAS").0, nas_folder("new", "2026/12/b.jpg", "NAS").0);
     }
 }
