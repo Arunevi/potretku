@@ -447,9 +447,8 @@ impl SisiNas {
         Ok(self.siap()?.thumb(&f.sha256, "medium").map_err(|f| self.putus(f))?.and_then(|b| Gambar::dari_isi(&b).ok()))
     }
 
-    /// Gambar kecil, ukuran aslinya, dan ukuran sedangnya kalau ikut terbaca. `None` kalau filenya memang tidak
-    /// bisa dibuka.
-    pub fn kecil(&self, l: &Located) -> Hasil<Option<(Gambar, (u32, u32), Option<Gambar>)>> {
+    /// `None` kalau filenya memang tidak bisa dibuka.
+    pub fn kecil(&self, l: &Located) -> Hasil<Option<Terbuka>> {
         let (f, nas) = (self.foto(l.media_id)?, self.siap()?);
         let asli = |g: &Gambar| f.width.zip(f.height).filter(|u| u.0 > 0 && u.1 > 0).unwrap_or((g.lebar, g.tinggi));
         for u in ["medium", "small"] {
@@ -478,6 +477,9 @@ impl SisiNas {
         Ok(Some((t.gambar.batasi(KECIL)?, t.asli, Some(t.gambar))))
     }
 }
+
+/// Gambar kecil, ukuran aslinya, dan ukuran sedangnya kalau ikut terbaca.
+type Terbuka = (Gambar, (u32, u32), Option<Gambar>);
 
 #[derive(Default)]
 struct Penghitung(sha2::Sha256);

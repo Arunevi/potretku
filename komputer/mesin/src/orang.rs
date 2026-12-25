@@ -44,8 +44,11 @@ pub(crate) struct SisiOrang {
     /// Kapan wajah lain disesuaikan dengan keputusan terakhir pengguna.
     rapikan: Mutex<Option<Instant>>,
     kelompok: Mutex<()>,
-    urungan: Mutex<(u64, VecDeque<(u64, Vec<PeopleUndo>)>)>,
+    /// Nomor terakhir, dan yang masih bisa diurungkan.
+    urungan: Mutex<(u64, VecDeque<Urungan>)>,
 }
+
+type Urungan = (u64, Vec<PeopleUndo>);
 
 impl SisiOrang {
     pub fn buka(folder: &Path) -> Hasil<Self> {
