@@ -130,6 +130,9 @@ impl Pusat {
                 let (p, s) = (j.inner_position().map_err(galat)?, j.scale_factor().map_err(galat)?);
                 Ok(json!([p.x, p.y, s]))
             }),
+            // Laporan yang sudah dilihat dihapus oleh pemanggilnya.
+            #[cfg(feature = "uji")]
+            "uji_dilihat" => Ok(json!(!std::path::Path::new(&std::env::var("POTRETKU_HASIL").unwrap()).exists())),
             #[cfg(feature = "uji")]
             "uji_hasil" => {
                 std::fs::write(std::env::var("POTRETKU_HASIL").unwrap(), v.to_string()).unwrap();

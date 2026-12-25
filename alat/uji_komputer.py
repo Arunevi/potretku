@@ -25,6 +25,8 @@ ALAT = pathlib.Path(__file__).resolve().parent
 MAC, WIN = platform.system() == "Darwin", platform.system() == "Windows"
 PY = sys.executable
 JUMLAH = int(os.environ.get("JUMLAH", 600))
+# Benar kalau satu foto sampai utuh di folder lain.
+SERET = []
 
 
 def potret(ke):
@@ -106,7 +108,7 @@ def terbuka_versi(apl):
     return (int(k[0]), k[1]) if len(k) > 1 else (None, None)
 
 
-def jalankan(apl, uji, lingkungan, gambar, awal, batas, dibuka_pemasang=None):
+def jalankan(apl, uji, lingkungan, gambar, awal, batas, dibuka_pemasang=None, asli=()):
     """Mengembalikan laporan terakhir dari layarnya.
 
     Pemasang Windows membuka aplikasinya tanpa setelan uji, jadi versi `dibuka_pemasang` dikenali dari prosesnya.
@@ -115,6 +117,11 @@ def jalankan(apl, uji, lingkungan, gambar, awal, batas, dibuka_pemasang=None):
     hasil, skrip = kerja / "hasil.json", kerja / "skrip.js"
     skrip.write_text(f"self.UJI = {json.dumps(uji)};\n" + (ALAT / "uji_layar.js").read_text(encoding="utf-8"), encoding="utf-8")
     env = {**os.environ, "POTRETKU_HASIL": str(hasil), "POTRETKU_SKRIP": str(skrip), **lingkungan}
+    # Dibuka lebih dulu, supaya Potretku tetap jendela yang terdepan saat fotonya diseret.
+    tujuan = pathlib.Path(tempfile.mkdtemp()).resolve()
+    if uji.get("seret"):
+        jendela_folder(tujuan, 800, 60, 220, 600)
+        time.sleep(1.5)
     with open(gambar / f"{awal}.log", "ab") as log:
         p = subprocess.Popen([apl], env=env, stdout=log, stderr=log)
     mulai, h = time.time(), {"langkah": {}, "galat": []}
@@ -145,13 +152,15 @@ def jalankan(apl, uji, lingkungan, gambar, awal, batas, dibuka_pemasang=None):
             time.sleep(1)
             return h
         if l := h.get("letak"):
-            tujuan = pathlib.Path(tempfile.mkdtemp()).resolve()
-            jendela_folder(tujuan, 800, 60, 220, 600)
-            time.sleep(1.5)
             s = l["skala"] if MAC else 1
             seret((l["x"] / s, l["y"] / s), (910, 420))
-            time.sleep(2)
-            print("\n== Diseret ke folder lain:", [f"{f.name} {f.stat().st_size}" for f in tujuan.iterdir()] or "TIDAK ADA YANG SAMPAI")
+            for _ in range(20):
+                time.sleep(0.5)
+                sampai = [f for f in tujuan.iterdir() if not f.name.startswith(".")]
+                if sampai and all(f.read_bytes() in asli for f in sampai):
+                    break
+            print("\n== Diseret ke folder lain:", [f"{f.name} {f.stat().st_size}" for f in sampai] or "TIDAK ADA YANG SAMPAI")
+            SERET.append(len(sampai) == 1 and sampai[0].read_bytes() in asli)
         potret(str(gambar / f"{awal}-{h['potret']}.png"))
         hasil.unlink()
     potret(str(gambar / f"{awal}-macet.png"))
@@ -212,7 +221,10 @@ def main():
     (data / "sumber.json").write_text(json.dumps([{"alamat": str(foto)}]))
     sidik = {f: f.stat().st_mtime_ns for f in foto.rglob("*") if f.is_file()}
     env = {"POTRETKU_DATA": str(data), "POTRETKU_DAFTAR": "http://127.0.0.1:9/tidak-ada"}
-    baik = periksa("Memakai aplikasi", jalankan(apl, {"jumlah": jumlah, "khusus": khusus, "rusak": ["rusak.jpg"], "seret": MAC or WIN}, {**env, "POTRETKU_JENDELA": "0,30,790,690"}, keluar, "pakai", 420))
+    baik = periksa("Memakai aplikasi", jalankan(apl, {"jumlah": jumlah, "khusus": khusus, "rusak": ["rusak.jpg"], "seret": MAC or WIN}, {**env, "POTRETKU_JENDELA": "0,30,790,690"}, keluar, "pakai", 600, asli={f.read_bytes() for f in sidik}))
+    if (MAC or WIN) and SERET != [True]:
+        print("  GAGAL foto yang diseret tidak sampai utuh")
+        baik = False
     if {f: f.stat().st_mtime_ns for f in foto.rglob("*") if f.is_file()} != sidik:
         print("  GAGAL foto asli berubah")
         baik = False

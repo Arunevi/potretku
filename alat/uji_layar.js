@@ -25,8 +25,8 @@
     await tidur(700)
     H.potret = nama
     await lapor(false)
-    // Pemanggilnya memotret layar, lalu menghapus file hasilnya.
-    await tidur(3500)
+    // Pemanggilnya memotret layar, lalu menghapus laporannya. Lamanya tergantung komputernya, jadi ditunggu.
+    await tunggu('memotret layar', () => api('uji_dilihat'), 150)
   }
   /** Letak tengah satu petak foto di layar komputer, dan nama filenya. */
   const letak = async () => {
@@ -150,10 +150,9 @@
         g.gulir.scrollTop = 300
         await tidur(600)
         H.letak = await letak()
+        // Pemanggilnya menyeret petak itu ke jendela folder sebelum menghapus laporannya.
         await potret('seret')
         delete H.letak
-        // Pemanggilnya menyeret petak itu ke jendela folder.
-        await tidur(9000)
         g.gulir.scrollTop = 0
         P.Pilih.kosong()
       })
