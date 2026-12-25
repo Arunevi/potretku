@@ -221,7 +221,7 @@ done
 ada "foto lama di NAS tampil dan terbuka di HP" "Foto, .*1 Februari 2027" 5
 sleep 4
 shot sync-13-foto-nas 0
-adb shell input swipe $((W / 2)) $((H * 6 / 10)) $((W / 2)) $((H * 3 / 10)) 150
+klik "Info\""
 ada "disebut hanya ada di NAS" "Hanya ada di NAS" 15
 shot sync-14-info-nas 1
 adb shell input keyevent BACK; sleep 1
@@ -232,7 +232,11 @@ sleep 3
 shot sync-15-lama-ditolak 0
 cek "foto di folder lama tidak bisa dibuang" ya "$([ -f "$d/lama/Foto lama/kakek.jpg" ] && echo ya)"
 
-adb shell input swipe $((W * 8 / 10)) $((H / 2)) $((W * 2 / 10)) $((H / 2)) 120
+# Di emulator yang lambat, satu geseran cepat bisa tidak terbaca.
+for _ in 1 2 3; do
+  adb shell input swipe $((W * 8 / 10)) $((H / 2)) $((W * 2 / 10)) $((H / 2)) 250; sleep 2
+  [ -n "$(letak "Foto, .*1 Februari 2027")" ] || break
+done
 ada "foto yang dihapus dari HP masih bisa dibuka dari NAS" "Foto, .*20 Januari 2027" 10
 cek "menghapus di HP tidak menghapus di NAS" "$sha_jauh" "$(sha256sum "$d/tujuan/$letak_jauh" | cut -d' ' -f1)"
 klik "Buang\""; sleep 1.5
