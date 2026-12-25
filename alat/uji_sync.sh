@@ -91,7 +91,9 @@ shot sync-03-mengirim 0
 echo putus > "$net"
 ada "putusnya diberitahukan" "NAS tidak terjangkau" 40
 shot sync-04-putus 0
-echo 6 > "$net"
+# Lebih pelan, supaya videonya masih dikirim saat Potretku ditinggal walau emulatornya lambat.
+# Sesudah video hanya ada foto kecil, dan kirimannya tidak sampai 1 MB dalam beberapa detik.
+echo 1.5 > "$net"
 ada "lanjut sendiri setelah tersambung" "Mengirim" 60
 
 echo "== Potretku ditinggal, kirimannya jalan terus"
@@ -156,6 +158,22 @@ adb shell input keyevent BACK; shot sync-10-foto 2
 # Yang ada di HP tidak boleh berubah sama sekali, selain yang diubah uji ini.
 cek "file di HP tidak tersentuh" "$awal" "$(di_hp | grep -v IMG_20270102)"
 cek "tidak ada sisa kiriman di NAS" 0 "$(find "$d/tujuan" -name '*.part' | wc -l)"
+
+echo "== izin hanya untuk sebagian foto"
+sebelum=$(banyak)
+# Sama seperti memilih "Pilih foto" di Android 14 ke atas. Mencabut izin mematikan aplikasinya.
+adb shell pm grant $app android.permission.READ_MEDIA_VISUAL_USER_SELECTED
+for p in READ_MEDIA_IMAGES READ_MEDIA_VIDEO; do adb shell pm revoke $app android.permission.$p; done
+adb shell am force-stop $app
+adb shell am start -W -n $app/.MainActivity --ez sync true >/dev/null
+ada "menyebut hanya foto yang diizinkan" "Foto yang diizinkan aman di NAS" 40
+shot sync-11-sebagian 1
+cek "tidak menyebut semua foto aman" "" "$(letak "Semua foto aman")"
+for p in READ_MEDIA_IMAGES READ_MEDIA_VIDEO; do adb shell pm grant $app android.permission.$p; done
+adb shell am force-stop $app
+adb shell am start -W -n $app/.MainActivity --ez sync true >/dev/null
+ada "semua aman lagi setelah izinnya penuh" "Semua foto aman di NAS" 90
+cek "tidak ada yang dikirim ulang" "$sebelum" "$(banyak)"
 
 adb logcat -d > "$out/logcat-sync.txt"
 grep -h PotretkuSync "$out/logcat-sync.txt" | tail -40

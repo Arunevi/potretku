@@ -162,6 +162,7 @@ app.changeTheme(ThemeChoice.Dark); repeat(40) { Thread.sleep(8); s.frames(1) }; 
         s.tap(80f, 390f); s.frames(40); s.drag(200f, 500f, 200f, 250f, 8); s.frames(40); s.drag(200f, 700f, 200f, 450f, 8); s.frames(40); s.shot("sync-a-info")
         app.changeTheme(ThemeChoice.Dark); app.openSync(); f.view.value = f.view.value.copy(status = SyncStatus.NasAway, now = null, troubled = 3); s.frames(80); s.shot("sync-b-gelap")
         f.view.value = f.view.value.copy(status = SyncStatus.Done, safe = 11_842, queued = 0, troubled = 0); s.frames(80); s.shot("sync-c-beres")
+        f.view.value = f.view.value.copy(partial = true); s.frames(80); s.shot("sync-d-sebagian")
         s
     },
     "gelap" to {

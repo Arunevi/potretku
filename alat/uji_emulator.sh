@@ -6,8 +6,13 @@ cd "$(dirname "$0")/.."
 apk=$1 out=$2 jumlah=${3:-6000}
 app=site.potretku.app
 mkdir -p "$out"
+gagal=0
 
 . alat/layar.sh
+cek() { if [ "$2" = "$3" ]; then echo "BENAR  $1: $3"; else echo "SALAH  $1: harusnya '$2', hasilnya '$3'"; gagal=1; fi; }
+# Foto yang dibuang tetap di foldernya, hanya namanya diganti Android menjadi .trashed-<waktu>-<nama>.
+dibuang() { adb shell "find /sdcard/DCIM -type f -name '.trashed-*'" | wc -l; }
+di_hp() { adb shell "find /sdcard/DCIM -type f ! -name '.*' -exec sha256sum {} +" | tr -d '\r' | sort -k2; }
 # Waktu per tahap di utas tampilan. Angka GPU diabaikan karena emulator menggambar dengan CPU.
 frame() {
   echo "== $1"
@@ -95,11 +100,14 @@ adb shell input swipe $X $((H * 7 / 10)) $X $((H * 3 / 10)) 400
 sleep 1.5
 adb shell input swipe $((W / 3)) $((H * 62 / 100)) $((W / 3)) $((H * 62 / 100)) 700
 shot 13-pilih 1
+di_hp > /tmp/sebelum.txt
 klik Buang
 shot 14-buang 1.5
 shot 15-konfirmasi-android 2.5
 klik Allow
 shot 16-setelah-dibuang 2
+cek "satu foto masuk sampah" 1 "$(dibuang)"
+cek "foto lain tidak ikut dibuang" $(($(wc -l < /tmp/sebelum.txt) - 1)) "$(di_hp | wc -l)"
 # Gulir ke atas sedikit supaya bilah bawah muncul lagi.
 adb shell input swipe $X $((H * 4 / 10)) $X $((H * 6 / 10)) 200
 sleep 1.5
@@ -119,6 +127,9 @@ klik "Kembalikan semua"
 sleep 2
 klik Allow
 shot 19-dipulihkan 2
+cek "sampah kosong setelah dipulihkan" 0 "$(dibuang)"
+cek "layar Sampah ikut kosong" "Sampah kosong" "$(tulisan | grep -m1 -x "Sampah kosong")"
+cek "semua foto kembali dengan isi yang sama" "" "$(di_hp | diff /tmp/sebelum.txt - | head -5)"
 kembali
 klik Foto
 sleep 1
@@ -257,3 +268,4 @@ if grep -E "FATAL EXCEPTION|Fatal signal|ANR in $app" "$out/logcat.txt"; then
   exit 1
 fi
 adb shell pidof $app >/dev/null || { echo "aplikasinya mati"; exit 1; }
+exit $gagal
