@@ -1,0 +1,100 @@
+name: Build
+on:
+  push:
+    branches: ["dev/**", main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  inti:
+    name: Inti Rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: inti-${{ hashFiles('Cargo.lock') }}
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --release
+
+  apk:
+    name: Aplikasi Android
+    runs-on: ubuntu-latest
+    env:
+      JAVA_HOME: /usr/lib/jvm/temurin-21-jdk-amd64
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            target
+          key: apk-${{ hashFiles('Cargo.lock', 'android/gradle/**') }}-${{ github.sha }}
+          restore-keys: apk-${{ hashFiles('Cargo.lock', 'android/gradle/**') }}-
+      - name: Siapkan kunci tanda tangan
+        env:
+          KEYSTORE: ${{ secrets.POTRETKU_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/kunci.p12"
+            echo "POTRETKU_KEYSTORE=$RUNNER_TEMP/kunci.p12" >> "$GITHUB_ENV"
+          fi
+      - name: Bangun APK
+        working-directory: android
+        env:
+          POTRETKU_KEY_PASSWORD: ${{ secrets.POTRETKU_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease -Pabi=arm64-v8a,x86_64 --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uji
+          path: android/app/build/outputs/apk/release/*.apk
+
+  emulator:
+    name: Uji di emulator
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: uji
+          path: apk
+      - name: Nyalakan emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$PATH" | tr ':' '\n' | grep "$ANDROID_HOME" >> "$GITHUB_PATH"
+          python3 -m pip install --quiet pillow
+          (yes || true) | sdkmanager --install emulator "system-images;android-35;google_apis;x86_64" > /dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n uji -k "system-images;android-35;google_apis;x86_64" -d pixel_6
+          echo "disk.dataPartition.size=6G" >> "$ANDROID_AVD_HOME/uji.avd/config.ini"
+          nohup emulator -avd uji -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 < /dev/null &
+          for i in $(seq 90); do
+            [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && { echo "menyala setelah $((i * 3)) detik"; exit 0; }
+            sleep 3
+          done
+          tail -40 emulator.log; adb devices
+          exit 1
+      - name: Pakai aplikasinya dengan ribuan foto
+        run: alat/uji_emulator.sh "$(ls apk/*.apk | head -1)" hasil 6000
+      - name: Lembar gambar
+        if: always()
+        run: python3 alat/lembar_gambar.py hasil
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gambar-emulator
+          path: hasil

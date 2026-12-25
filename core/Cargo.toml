@@ -1,0 +1,23 @@
+[package]
+name = "potretku-core"
+version.workspace = true
+edition.workspace = true
+description = "Inti Potretku: indeks foto, tempat, dan pencarian"
+
+[lib]
+name = "potretku_core"
+crate-type = ["lib", "cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi_bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+kamadak-exif = "0.6"
+rusqlite = { version = "0.44", features = ["bundled"] }
+thiserror = "2"
+uniffi = "0.33"
