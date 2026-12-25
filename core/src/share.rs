@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS share_album(album_id INTEGER PRIMARY KEY, uid TEXT NO
 ";
 
 const CURSOR: &str = "bagi.sampai";
+/// Ada wajah yang menunggu dikelompokkan ulang.
+const LOOSE: &str = "bagi.kelompok";
 const PHOTO_KINDS: [&str; 5] = ["favorite", "archived", "caption", "taken", "spot"];
 
 /// Yang sudah diketahui tentang satu file, untuk aplikasi yang menghitung SHA-256-nya sendiri.
@@ -256,6 +258,7 @@ fn settle_people(tx: &Transaction) -> Result<bool> {
     if any {
         // Dua orang bernama sama yang baru disatukan ikut dicatat.
         share_people::note(tx, &side, &notes(tx)?)?;
+        loosened(tx)?;
     }
     Ok(any)
 }
@@ -359,9 +362,18 @@ fn accept(tx: &Transaction, side: &Side, list: Vec<ChangeIn>) -> Result<bool> {
     }
     if people {
         // Dalam transaksi yang sama. Kalau tidak, yang belum terpasang bisa dikira baru diubah di sini.
-        share_people::apply(tx, side, &notes(tx)?)?;
+        if share_people::apply(tx, side, &notes(tx)?)? {
+            loosened(tx)?;
+        }
     }
     Ok(any)
+}
+
+/// Ada wajah yang lepas dari kelompoknya. Dicatat dalam transaksi yang sama, supaya pengelompokan ulangnya
+/// tidak terlewat walau aplikasinya ditutup di tengah jalan.
+fn loosened(tx: &Transaction) -> Result<()> {
+    tx.execute("INSERT OR REPLACE INTO setting VALUES(?, '1')", [LOOSE])?;
+    Ok(())
 }
 
 impl PhotoIndex {
@@ -458,8 +470,9 @@ impl PhotoIndex {
     fn share_people(&self) -> Result<bool> {
         let scans = if self.faces_on()? { self.use_scans()? } else { 0 };
         let any = self.within(settle_people)?;
-        if any || scans > 0 {
+        if scans > 0 || self.setting(LOOSE.into())?.is_some() {
             self.regroup()?;
+            self.within(|tx| Ok(tx.execute("DELETE FROM setting WHERE key = ?", [LOOSE])?))?;
         }
         Ok(any || scans > 0)
     }

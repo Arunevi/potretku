@@ -161,7 +161,7 @@ fn membuang_tidak_menyentuh_file() {
     if cfg!(target_os = "linux") {
         std::fs::write(foto.join("2024/05/.potretku-jaringan"), "").unwrap();
         let h = m.panggil("hapus", json!({"ids": [id]})).unwrap();
-        assert_eq!(h, json!({"hilang": 0, "gagal": 0, "baca": 1}));
+        assert_eq!((&h["hilang"], &h["gagal"], &h["baca"], &h["nas"]), (&json!(0), &json!(0), &json!(1), &json!(0)));
         assert!(foto.join("2024/05/a.jpg").exists());
     }
 }
