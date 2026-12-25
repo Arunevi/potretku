@@ -49,6 +49,11 @@ struct Aturan {
     tahun: Vec<i32>,
     #[serde(default)]
     jenis: Vec<String>,
+    /// `uid` orangnya, yang sama di semua perangkat.
+    #[serde(default)]
+    orang: Vec<String>,
+    #[serde(default)]
+    salah_satu: bool,
 }
 #[derive(Deserialize)]
 struct Salin {
@@ -72,7 +77,7 @@ fn hari_ini() -> i32 {
 
 impl From<Aturan> for SmartRule {
     fn from(a: Aturan) -> Self {
-        SmartRule { places: a.tempat, years: a.tahun, kinds: a.jenis }
+        SmartRule { places: a.tempat, years: a.tahun, kinds: a.jenis, people: a.orang, any_person: a.salah_satu }
     }
 }
 
@@ -277,7 +282,7 @@ impl Mesin {
             "tempat": x.place_names()?.into_iter().map(|p| json!({"id": p.id, "n": p.name, "d": p.region, "g": p.country, "e": p.country_en})).collect::<Vec<_>>(),
             "album": x.album_contents()?.into_iter().map(|a| json!({
                 "id": a.id, "n": a.name, "s": a.cover, "ids": if a.rule.is_none() { json!(a.photos) } else { Value::Null },
-                "aturan": a.rule.map(|r| json!({"tempat": r.places, "tahun": r.years, "jenis": r.kinds})),
+                "aturan": a.rule.map(|r| json!({"tempat": r.places, "tahun": r.years, "jenis": r.kinds, "orang": r.people, "salah_satu": r.any_person})),
             })).collect::<Vec<_>>(),
             "kenangan": x.memories(hari_ini())?.into_iter().map(|m| json!({"n": m.title, "w": m.label, "dari": m.from, "sampai": m.to, "sampul": m.cover})).collect::<Vec<_>>(),
             "sumber": self.sumber().iter().map(|s| {

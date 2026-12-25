@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::extra::Spot;
 use crate::library::lock;
 use crate::sync::FRESH;
-use crate::{PhotoIndex, Result, SyncError};
+use crate::{PhotoIndex, Result, SyncError, share_people};
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS share_note(kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, at INTEGER NOT NULL,
@@ -36,14 +36,14 @@ pub struct KnownFile {
     pub path: Option<String>,
 }
 
-type Key = (String, String);
-type Notes = HashMap<Key, (Value, i64)>;
+pub(crate) type Key = (String, String);
+pub(crate) type Notes = HashMap<Key, (Value, i64)>;
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-fn key(kind: &str, k: impl Into<String>) -> Key {
+pub(crate) fn key(kind: &str, k: impl Into<String>) -> Key {
     (kind.into(), k.into())
 }
 
@@ -56,9 +56,9 @@ fn same(a: &Value, b: &Value) -> bool {
         })
 }
 
-struct Local {
-    id: i64,
-    sha: String,
+pub(crate) struct Local {
+    pub id: i64,
+    pub sha: String,
     joined: bool,
     values: [Value; 5],
 }
@@ -97,7 +97,7 @@ fn notes(c: &Connection) -> Result<Notes> {
     Ok(out)
 }
 
-fn write(tx: &Transaction, k: &Key, value: &Value, at: i64, sent: bool) -> Result<()> {
+pub(crate) fn write(tx: &Transaction, k: &Key, value: &Value, at: i64, sent: bool) -> Result<()> {
     tx.prepare_cached("INSERT OR REPLACE INTO share_note VALUES(?,?,?,?,?)")?.execute(params![k.0, k.1, value.to_string(), at, sent])?;
     Ok(())
 }
@@ -126,10 +126,10 @@ fn set_photo(tx: &Transaction, kind: &str, ids: &[i64], v: &Value) -> Result<()>
     Ok(())
 }
 
-struct Side {
-    photos: Vec<Local>,
+pub(crate) struct Side {
+    pub photos: Vec<Local>,
     /// Foto menurut SHA-256. Isi yang sama bisa ada di beberapa file.
-    ids: HashMap<String, Vec<i64>>,
+    pub ids: HashMap<String, Vec<i64>>,
 }
 
 impl Side {
@@ -235,6 +235,7 @@ fn note_local(tx: &Transaction, all: bool) -> Result<bool> {
     for (k, v) in &fresh {
         write(tx, k, v, at.max(old.get(k).map_or(0, |n| n.1 + 1)), false)?;
     }
+    share_people::note(tx, &side, &old)?;
     if all {
         for p in side.photos.iter().filter(|p| !p.joined) {
             tx.prepare_cached("INSERT OR REPLACE INTO share_photo VALUES(?,?)")?.execute(params![p.id, p.sha])?;
@@ -248,13 +249,29 @@ fn put_item(tx: &Transaction, album: i64, photo: i64, added: &Value) -> Result<b
     Ok(n > 0)
 }
 
+/// Memasang keputusan tentang orang dan wajah, termasuk untuk foto yang baru dikenal.
+fn settle_people(tx: &Transaction) -> Result<bool> {
+    let side = Side::read(tx)?;
+    let any = share_people::apply(tx, &side, &notes(tx)?)?;
+    if any {
+        // Dua orang bernama sama yang baru disatukan ikut dicatat.
+        share_people::note(tx, &side, &notes(tx)?)?;
+    }
+    Ok(any)
+}
+
 /// Menerapkan catatan dari perangkat lain. Mengembalikan benar kalau ada yang berubah di indeks.
 fn accept(tx: &Transaction, side: &Side, list: Vec<ChangeIn>) -> Result<bool> {
     let mut uid = albums(tx)?;
-    let mut any = false;
+    let (mut any, mut people) = (false, false);
     for c in list {
+        if c.kind == share_people::SCAN {
+            any |= share_people::accept_scan(tx, &c)?;
+            continue;
+        }
         let k = (c.kind, c.key);
-        if !PHOTO_KINDS.contains(&&*k.0) && k.0 != "album" && k.0 != "album_item" {
+        let person = share_people::PEOPLE_KINDS.contains(&&*k.0);
+        if !person && !PHOTO_KINDS.contains(&&*k.0) && k.0 != "album" && k.0 != "album_item" {
             continue;
         }
         let mine: Option<(String, i64, bool)> = tx
@@ -271,6 +288,10 @@ fn accept(tx: &Transaction, side: &Side, list: Vec<ChangeIn>) -> Result<bool> {
             continue;
         }
         any = true;
+        if person {
+            people = true;
+            continue;
+        }
         match &*k.0 {
             "album" => match (uid.get(&k.1).copied(), c.value.as_object()) {
                 (Some(id), None) => {
@@ -336,6 +357,10 @@ fn accept(tx: &Transaction, side: &Side, list: Vec<ChangeIn>) -> Result<bool> {
             }
         }
     }
+    if people {
+        // Dalam transaksi yang sama. Kalau tidak, yang belum terpasang bisa dikira baru diubah di sini.
+        share_people::apply(tx, side, &notes(tx)?)?;
+    }
     Ok(any)
 }
 
@@ -381,7 +406,7 @@ impl PhotoIndex {
         if known != library {
             // NAS lain, atau datanya dibuat ulang: semua yang diketahui di sini dikirim lagi.
             after = 0;
-            self.within(|tx| Ok(tx.execute("UPDATE share_note SET sent = 0", [])?))?;
+            self.within(|tx| Ok(tx.execute_batch("UPDATE share_note SET sent = 0; UPDATE share_faces SET sent = 0;")?))?;
         }
         let mut news = known != library;
         loop {
@@ -403,6 +428,7 @@ impl PhotoIndex {
             return Ok(false);
         }
         any |= self.within(|tx| note_local(tx, true))?;
+        any |= self.share_people()?;
         let out: Vec<ChangeIn> = {
             let c = lock(&self.reader);
             let read = || -> rusqlite::Result<Vec<ChangeIn>> {
@@ -422,19 +448,32 @@ impl PhotoIndex {
                 Ok(())
             })?;
         }
+        if self.faces_on()? {
+            self.send_scans(nas)?;
+        }
         Ok(any)
+    }
+
+    /// Memakai hasil pindai dan keputusan tentang orang yang sudah diterima, lalu mengelompokkan ulang.
+    fn share_people(&self) -> Result<bool> {
+        let scans = if self.faces_on()? { self.use_scans()? } else { 0 };
+        let any = self.within(settle_people)?;
+        if any || scans > 0 {
+            self.regroup()?;
+        }
+        Ok(any || scans > 0)
     }
 
     /// Melupakan apa yang pernah disepakati, saat NAS dilepas. Album dan favorit di sini tetap ada.
     pub fn stop_sharing(&self) -> Result<()> {
         self.within(|tx| {
-            tx.execute_batch("DELETE FROM share_note; DELETE FROM share_photo; DELETE FROM share_album;")?;
+            tx.execute_batch("DELETE FROM share_note; DELETE FROM share_photo; DELETE FROM share_album; DELETE FROM share_known; UPDATE share_faces SET sent = 0;")?;
             tx.execute("DELETE FROM setting WHERE key = ?", [CURSOR])?;
             Ok(())
         })
     }
 
-    fn within<T>(&self, f: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {
+    pub(crate) fn within<T>(&self, f: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {
         let mut c = lock(&self.writer);
         let tx = c.transaction()?;
         let r = f(&tx)?;

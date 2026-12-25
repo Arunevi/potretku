@@ -546,7 +546,7 @@ impl PhotoIndex {
 }
 
 /// Keputusan lama dipasang lagi pada hasil pindai yang baru. Yang terakhir berlaku.
-fn apply_marks(tx: &Transaction, photo: i64) -> Result<()> {
+pub(crate) fn apply_marks(tx: &Transaction, photo: i64) -> Result<()> {
     let faces: Vec<(i64, FaceBox)> =
         tx.prepare_cached("SELECT id, x, y, w, h FROM face WHERE photo_id = ?")?.query_map([photo], |r| Ok((r.get(0)?, area(r, 1)?)))?.collect::<rusqlite::Result<_>>()?;
     let marks: Vec<(FaceBox, Option<i64>, bool)> = tx

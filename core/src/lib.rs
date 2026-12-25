@@ -11,6 +11,7 @@ pub mod meta;
 mod people;
 mod search;
 mod share;
+mod share_people;
 mod sync;
 
 pub use desktop::*;
