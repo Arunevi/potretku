@@ -64,6 +64,8 @@ Kalau fotonya masih ada di HP yang tersambung, HP itu mengembalikannya ke NAS. H
 
 Di Container Manager, buka **Image**, pilih `ghcr.io/arunevi/potretku-nas`, tekan **Update**, lalu bangun ulang project-nya. Indeks dan daftar perangkat ada di folder `data`, jadi tidak ikut hilang.
 
+Menghapus foto NAS dari HP atau komputer butuh layanan versi 0.2.0 ke atas. Versinya tertulis di baris pertama log container.
+
 ## Melepas
 
 Hapus project-nya, lalu jalankan `sudo tailscale serve --https=443 off`. Semua foto tetap ada sebagai file biasa. Yang tersisa hanya folder `data` dan folder tersembunyi `.potretku` di folder tujuan.
