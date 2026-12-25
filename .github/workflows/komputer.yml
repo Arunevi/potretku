@@ -45,7 +45,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, windows-2025]
+        # Mac Apple Silicon di GitHub sering antre lama, jadi hanya dipakai untuk mencoba hasilnya.
+        os: [macos-15-intel, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -65,7 +66,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, windows-2025]
+        # Mac Apple Silicon di GitHub sering antre lama, jadi hanya dipakai untuk mencoba hasilnya.
+        os: [macos-15-intel, windows-2025]
     runs-on: ${{ matrix.os }}
     env:
       TAURI: npx --yes @tauri-apps/cli@2.13.1
@@ -134,11 +136,11 @@ jobs:
             ${{ runner.temp }}/satu/*
             ${{ runner.temp }}/dua/*
 
-  intel:
-    name: Aplikasi (Mac Intel)
+  silicon:
+    name: Aplikasi (Apple Silicon)
     needs: aplikasi
     if: ${{ !cancelled() }}
-    runs-on: macos-15-intel
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
