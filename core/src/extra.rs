@@ -11,6 +11,9 @@ pub struct SmartRule {
     /// Nama kota, provinsi, atau negara.
     pub places: Vec<String>,
     pub years: Vec<i32>,
+    /// `uid` tiap orang. Semuanya harus ada di foto, kecuali `any_person`.
+    pub people: Vec<String>,
+    pub any_person: bool,
     /// `video`, `foto`, `favorit`, `tangkapan`, atau `bergerak`. Semuanya harus cocok.
     pub kinds: Vec<String>,
 }
@@ -23,6 +26,8 @@ impl SmartRule {
             match k {
                 "tempat" => r.places.push(v.into()),
                 "tahun" => r.years.extend(v.parse::<i32>()),
+                "orang" => r.people.push(v.into()),
+                "orangnya" => r.any_person = v == "salah satu",
                 "jenis" => r.kinds.push(v.into()),
                 _ => {}
             }
@@ -34,6 +39,10 @@ impl SmartRule {
         let mut o = String::new();
         self.places.iter().for_each(|p| o += &format!("tempat={}\n", p.replace('\n', " ")));
         self.years.iter().for_each(|y| o += &format!("tahun={y}\n"));
+        self.people.iter().for_each(|p| o += &format!("orang={}\n", p.replace('\n', " ")));
+        if self.any_person {
+            o += "orangnya=salah satu\n";
+        }
         self.kinds.iter().for_each(|k| o += &format!("jenis={}\n", k.replace('\n', " ")));
         o
     }
@@ -41,7 +50,7 @@ impl SmartRule {
     pub(crate) fn filter(&self) -> (String, Vec<Value>) {
         let mut sql = SHOWN.to_string();
         let mut args: Vec<Value> = vec![];
-        if self.places.is_empty() && self.years.is_empty() && self.kinds.is_empty() {
+        if self.places.is_empty() && self.years.is_empty() && self.kinds.is_empty() && self.people.is_empty() {
             sql += " AND 0";
         }
         if !self.places.is_empty() {
@@ -57,6 +66,11 @@ impl SmartRule {
                 format!("p.day BETWEEN {} AND {}", dates::days_from_civil(y, 1, 1), dates::days_from_civil(y, 12, 31))
             };
             sql += &format!(" AND ({})", self.years.iter().map(span).collect::<Vec<_>>().join(" OR "));
+        }
+        if !self.people.is_empty() {
+            let each = vec![crate::people::WITH_UID; self.people.len()];
+            sql += &format!(" AND ({})", each.join(if self.any_person { " OR " } else { " AND " }));
+            args.extend(self.people.iter().cloned().map(Value::from));
         }
         for k in &self.kinds {
             sql += match k.as_str() {

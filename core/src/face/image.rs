@@ -69,14 +69,14 @@ impl Picture {
         // Mendatar dulu, lalu tegak.
         let mut half = vec![0.0f32; w * self.h * 3];
         for (row, line) in self.data.chunks_exact(self.w * 4).zip(half.chunks_exact_mut(w * 3)) {
-            for ((from, k), out) in xs.iter().zip(line.chunks_exact_mut(3)) {
+            for ((from, k), out) in xs.iter().zip(line.as_chunks_mut::<3>().0) {
                 let mut s = [0.0f32; 3];
-                for (p, k) in row[from * 4..].chunks_exact(4).zip(k) {
+                for (p, k) in row[from * 4..].as_chunks::<4>().0.iter().zip(k) {
                     s[0] += f32::from(p[2]) * k;
                     s[1] += f32::from(p[1]) * k;
                     s[2] += f32::from(p[0]) * k;
                 }
-                out.copy_from_slice(&s);
+                *out = s;
             }
         }
         let mut m = Map::new(3, h.next_multiple_of(32), w.next_multiple_of(32));
@@ -88,7 +88,7 @@ impl Picture {
             }
             for c in 0..3 {
                 let out = &mut m.data[(c * m.h + y) * m.w..][..w];
-                out.iter_mut().zip(line.chunks_exact(3)).for_each(|(v, p)| *v = p[c]);
+                out.iter_mut().zip(line.as_chunks::<3>().0).for_each(|(v, p)| *v = p[c]);
             }
         }
         (w as f32 / self.w as f32, m)

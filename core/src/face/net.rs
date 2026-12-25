@@ -37,7 +37,7 @@ impl Reader {
 
     fn matrix(&mut self) -> Matrix {
         let int = |b: &[u8]| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize;
-        let floats = |b: &[u8]| b.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect::<Vec<_>>();
+        let floats = |b: &[u8]| b.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect::<Vec<_>>();
         let head = self.take(12);
         let (small, rows, cols) = (int(head) == 1, int(&head[4..]), int(&head[8..]));
         let data = if small {
@@ -120,17 +120,18 @@ impl Conv {
             for (y, line) in out.data[c * h * w..][..h * w].chunks_exact_mut(w).enumerate() {
                 let r = |n: usize| &pad[(y * stride + n) * pw..][..pw];
                 let (r0, r1, r2) = (r(0), r(1), r(2));
-                let sum = |a: &[f32], b: &[f32], c: &[f32]| {
-                    a[0] * k[0] + a[1] * k[1] + a[2] * k[2] + b[0] * k[3] + b[1] * k[4] + b[2] * k[5] + c[0] * k[6] + c[1] * k[7] + c[2] * k[8]
-                };
                 if stride == 1 {
-                    for (((v, a), m), z) in line.iter_mut().zip(r0.windows(3)).zip(r1.windows(3)).zip(r2.windows(3)) {
-                        *v = sum(a, m, z) + b;
+                    // Sembilan irisan sama panjang, supaya prosesor menghitung beberapa titik sekaligus.
+                    let s: [&[f32]; 9] = std::array::from_fn(|n| &[r0, r1, r2][n / 3][n % 3..][..w]);
+                    let line = &mut line[..w];
+                    for i in 0..w {
+                        line[i] = s[0][i] * k[0] + s[1][i] * k[1] + s[2][i] * k[2] + s[3][i] * k[3] + s[4][i] * k[4] + s[5][i] * k[5] + s[6][i] * k[6] + s[7][i] * k[7] + s[8][i] * k[8] + b;
                     }
                 } else {
+                    let sum = |r: &[f32], i: usize, k: &[f32]| r[i] * k[0] + r[i + 1] * k[1] + r[i + 2] * k[2];
                     for (i, v) in line.iter_mut().enumerate() {
                         let i = i * stride;
-                        *v = sum(&r0[i..i + 3], &r1[i..i + 3], &r2[i..i + 3]) + b;
+                        *v = sum(r0, i, k) + sum(r1, i, &k[3..]) + sum(r2, i, &k[6..]) + b;
                     }
                 }
             }
@@ -158,7 +159,7 @@ fn halve(x: &Map) -> Map {
     for (n, line) in out.data.chunks_exact_mut(w).enumerate() {
         let (c, y) = (n / h, n % h);
         let (a, b) = x.data[(c * x.h + y * 2) * x.w..][..x.w * 2].split_at(x.w);
-        for ((v, a), b) in line.iter_mut().zip(a.chunks_exact(2)).zip(b.chunks_exact(2)) {
+        for ((v, a), b) in line.iter_mut().zip(a.as_chunks::<2>().0).zip(b.as_chunks::<2>().0) {
             *v = a[0].max(a[1]).max(b[0].max(b[1]));
         }
     }
@@ -284,5 +285,38 @@ impl Nets {
         let n = v.iter().map(|a| a * a).sum::<f32>().sqrt().max(1e-9);
         v.iter_mut().for_each(|a| *a /= n);
         v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: &[f32], b: &[f32]) {
+        assert!(a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 2e-3), "{a:?}");
+    }
+
+    /// Angka acuannya dari ONNX Runtime dengan masukan yang sama.
+    #[test]
+    fn sama_dengan_onnx_runtime() {
+        let nets = Nets::load();
+        let mut x = Map::new(3, 112, 112);
+        for (i, v) in x.data.iter_mut().enumerate() {
+            *v = ((i % 112 * 3 + i / 112 % 112 * 5 + i / 12_544 * 40) % 256) as f32;
+        }
+        let e = nets.describe(x);
+        assert_eq!(e.len(), 128);
+        close(&e[..12], &[0.0938, 0.1717, 0.0247, 0.0086, -0.1339, 0.0061, -0.0788, 0.0240, 0.1013, -0.0725, -0.0474, -0.0428]);
+
+        let mut x = Map::new(3, 160, 160);
+        for (i, v) in x.data.iter_mut().enumerate() {
+            let (x, y) = (i % 160, i / 160 % 160);
+            *v = ([x * 2 + y, x + y * 3, x * y / 7][i / 25_600] % 256) as f32;
+        }
+        let l = nets.detect(&x);
+        let sigmoid = |v: f32| 1.0 / (1.0 + (-v).exp());
+        close(&[0, 7, 150, 399].map(|i| sigmoid(l[0].object.data[i])), &[0.0000, 0.0000, 0.0000, 0.0000]);
+        close(&[0, 3, 9].map(|c| l[1].points.data[c * 100 + 55]), &[0.2628, 0.3421, 0.9280]);
+        close(&[0, 1, 2, 3].map(|c| l[2].frame.data[c * 25 + 12]), &[0.6474, 0.6999, 0.6607, 0.7436]);
     }
 }

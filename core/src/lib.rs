@@ -7,6 +7,7 @@ mod extra;
 mod geo;
 mod library;
 mod meta;
+mod people;
 mod search;
 
 use std::fs::File;
@@ -16,6 +17,7 @@ pub use extra::*;
 pub use face::*;
 pub use library::*;
 pub use meta::Meta;
+pub use people::*;
 pub use search::{Chip, ChipKind};
 
 uniffi::setup_scaffolding!();

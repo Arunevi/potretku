@@ -213,6 +213,7 @@ pub enum Source {
     Folder { bucket_id: i64 },
     Album { album_id: i64 },
     Place { place_id: i64 },
+    Person { person_id: i64 },
     Photos { ids: Vec<i64> },
 }
 
@@ -278,6 +279,7 @@ impl PhotoIndex {
             tx.pragma_update(None, "user_version", 2)?;
             tx.commit()?;
         }
+        crate::people::prepare(&c)?;
         Ok(Arc::new(Self { reader: Mutex::new(connect(&path)?), files: Mutex::new(connect(&path)?), writer: Mutex::new(c) }))
     }
 
@@ -375,7 +377,7 @@ impl PhotoIndex {
         const MISSING: &str = "gone = 0 AND media_id NOT IN (SELECT id FROM seen)";
         let kept = tx.execute(
             &format!("UPDATE photo SET gone = 1, media_id = NULL WHERE {MISSING} AND (favorite = 1 OR archived = 1 OR locked = 1 OR caption IS NOT NULL
-                   OR taken_set = 1 OR place_set = 1 OR id IN (SELECT photo_id FROM album_item))"),
+                   OR taken_set = 1 OR place_set = 1 OR id IN (SELECT photo_id FROM album_item) OR id IN (SELECT photo_id FROM face_mark WHERE void = 0))"),
             [],
         )?;
         let dropped = tx.execute(&format!("DELETE FROM photo WHERE {MISSING}"), [])?;
@@ -460,6 +462,7 @@ impl PhotoIndex {
                 (format!("{PRESENT} AND p.id IN (SELECT photo_id FROM album_item WHERE album_id = ?)"), vec![album_id.into()])
             }
             Source::Place { place_id } => (format!("{SHOWN} AND p.place_id = ?"), vec![place_id.into()]),
+            Source::Person { person_id } => (crate::people::with_person(person_id), vec![]),
             Source::Photos { ids } => {
                 let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
                 (format!("{PRESENT} AND p.id IN ({list})"), vec![])
@@ -665,7 +668,8 @@ impl PhotoIndex {
     }
 
     /// `today` adalah hari lokal, dihitung dari 1970-01-01.
-    pub fn search(&self, query: String, today: i64) -> Result<SearchResult> {
+    /// Dua nama berarti keduanya ada di foto yang sama, kecuali `any_person`.
+    pub fn search(&self, query: String, today: i64, any_person: bool) -> Result<SearchResult> {
         let c = lock(&self.reader);
         let terms = search::parse(&query, today, &names(&c)?);
         if terms.is_empty() {
@@ -678,6 +682,7 @@ impl PhotoIndex {
         let mut days = vec![];
         let mut places = vec![];
         let mut kinds = vec![];
+        let mut people = vec![];
         for (t, _) in &terms {
             match t {
                 Term::Days(a, b) => days.push(format!("p.day BETWEEN {a} AND {b}")),
@@ -696,6 +701,7 @@ impl PhotoIndex {
                     }
                     None => sql += &format!(" AND p.id IN (SELECT photo_id FROM album_item WHERE album_id = {a})"),
                 },
+                Term::Person(p) => people.push(crate::people::with_person(*p)),
                 Term::Folder(f) => sql += &format!(" AND p.bucket_id = {f}"),
                 Term::Text(w) => {
                     sql += " AND (p.name LIKE ? ESCAPE '\\' OR p.path LIKE ? ESCAPE '\\' OR p.camera LIKE ? ESCAPE '\\' OR p.caption LIKE ? ESCAPE '\\')";
@@ -707,6 +713,9 @@ impl PhotoIndex {
         // "agustus 2022 bandung": bulan tanpa tahun digabung dengan rentang tahun yang disebut.
         let months: Vec<_> = days.iter().filter(|d| d.starts_with("p.month")).cloned().collect();
         let spans: Vec<_> = days.iter().filter(|d| !d.starts_with("p.month")).cloned().collect();
+        if !people.is_empty() {
+            sql += &format!(" AND ({})", people.join(if any_person { " OR " } else { " AND " }));
+        }
         for group in [months, spans, places, kinds] {
             if !group.is_empty() {
                 sql += &format!(" AND ({})", group.join(" OR "));
@@ -886,6 +895,7 @@ fn names(c: &Connection) -> Result<Names> {
     };
     Ok(Names {
         places,
+        people: list("SELECT id, name FROM person WHERE name <> '' AND merged IS NULL AND id IN (SELECT person_id FROM face WHERE dropped = 0)")?,
         albums: list("SELECT id, name FROM album")?,
         folders: list("SELECT bucket_id, name FROM folder WHERE hidden = 0")?,
     })

@@ -1,9 +1,7 @@
 //! Menemukan wajah di satu foto dan mengubah tiap wajah menjadi 128 angka yang bisa dibandingkan.
 //! Semuanya dihitung di perangkat ini.
 
-mod group;
-#[doc(hidden)]
-pub use group::try_grouping;
+pub(crate) mod group;
 mod image;
 mod net;
 

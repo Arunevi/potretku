@@ -9,7 +9,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 use super::{PRINT, net::multiply};
 
 /// Kemiripan rata-rata terkecil untuk dianggap orang yang sama.
-pub const SAME: f32 = 0.46;
+pub const SAME: f32 = 0.47;
 /// Di antara ini dan `SAME`, pengguna yang ditanya.
 pub const MAYBE: f32 = 0.36;
 /// Wajah buram atau menoleh jauh hanya boleh ikut kelompok yang sudah ada, dan harus lebih mirip.
@@ -292,39 +292,4 @@ pub fn group(all: &[Item], rules: &Rules) -> Outcome {
     out.hints = best.into_iter().map(|((a, b), s)| (a, b, s)).collect();
     out.hints.sort_by(|a, b| b.2.total_cmp(&a.2).then((a.0, a.1).cmp(&(b.0, b.1))));
     out
-}
-
-/// Hanya untuk `examples/kelompok.rs`: wajah datang bertahap seperti saat HP memindai.
-#[doc(hidden)]
-pub fn try_grouping(text: &str, batch: usize) -> Vec<i64> {
-    let mut all: Vec<Item> = text
-        .lines()
-        .map(|l| {
-            let v: Vec<f32> = l.split_whitespace().skip(1).map(|s| s.parse().unwrap()).collect();
-            let mut print: Print = v[2..].try_into().unwrap();
-            let n = dot(&print, &print).sqrt();
-            print.iter_mut().for_each(|a| *a /= n);
-            Item { print, photo: v[0] as i64, person: None, quality: v[1], not: vec![] }
-        })
-        .collect();
-    let mut rules = Rules { free: HashSet::new(), apart: HashSet::new() };
-    let mut next = 1;
-    let mut end = 0;
-    while end < all.len() {
-        end = (end + batch).min(all.len());
-        let o = group(&all[..end], &rules);
-        for (from, to) in o.merged {
-            all.iter_mut().filter(|f| f.person == Some(from)).for_each(|f| f.person = Some(to));
-        }
-        o.joined.iter().for_each(|(i, p)| all[*i].person = Some(*p));
-        for g in o.fresh {
-            g.iter().for_each(|i| all[*i].person = Some(next));
-            rules.free.insert(next);
-            next += 1;
-        }
-        if end == all.len() {
-            eprintln!("{} usulan", o.hints.len());
-        }
-    }
-    all.iter().map(|f| f.person.unwrap_or(0)).collect()
 }
