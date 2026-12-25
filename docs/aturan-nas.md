@@ -118,14 +118,17 @@ NAS tidak memeriksa arti nilainya. Jenis yang sudah disepakati:
 | `spot` | `<sha256>` | `{"lat":…, "lon":…}`, atau `false` kalau lokasinya dibuang |
 | `album` | `<id album>` | `{"name":…, "created":…, "cover":"<sha256>", "rule":…}` |
 | `album_item` | `<id album>/<sha256>` | waktu ditambahkan |
-| `person` | `<uid orang>` | `{"name":…, "hidden":…, "pinned":…, "cover":"<sha256>", "into":"<uid>"}`, `into` hanya kalau sudah digabung ke orang lain |
-| `face_mark` | `<uid tanda>` | `{"photo":"<sha256>", "x":…, "y":…, "w":…, "h":…, "person":"<uid>", "yes":…}` |
+| `person` | `<uid orang>` | `{"name":…, "hidden":…, "pinned":…, "cover":"<sha256>", "into":"<uid>"}`, `into` hanya berisi kalau sudah digabung ke orang lain |
+| `person_faces` | `<uid orang>` | wajah contoh: `[["<sha256>", [x, y, w, h], masa], …]`, paling banyak 80, `masa` adalah `taken` dibagi 90 hari |
+| `face_mark` | `<uid tanda>` | `{"photo":"<sha256>", "x":…, "y":…, "w":…, "h":…, "person":"<uid>", "yes":…, "at":…}` |
 | `person_apart` | `<uid>/<uid>`, yang kecil dulu | `true` |
-| `faces` | `<sha256>` | hasil pindai: `{"model":1, "faces":[{"x":…, "y":…, "w":…, "h":…, "score":…, "quality":…, "print":"<base64>", "person":"<uid>"}]}` |
+| `faces` | `<sha256>` | hasil pindai: `{"model":1, "faces":[{"x":…, "y":…, "w":…, "h":…, "score":…, "quality":…, "print":"<base64>"}]}` |
 
 `<id album>` dibuat di perangkat: 32 huruf hex acak, supaya dua perangkat tidak pernah memakai nomor yang sama. Foto terkunci tidak dikirim dan tidak dicatat di sini.
 
-**Wajah:** letak kotaknya bagian dari lebar dan tinggi foto yang sudah tegak, 0 sampai 1. `person`, `face_mark`, dan `person_apart` adalah keputusan pengguna, sama dengan tabel bernama sama di `core/src/people.rs` (kolom `changed` dalam milidetik menjadi `at`, baris `void = 1` dikirim sebagai `null`). Orang dengan `changed = 0` belum pernah disentuh pengguna dan tidak perlu dikirim kalau tidak dirujuk `faces`. `face_mark` tanpa `person` berarti kotak itu bukan wajah, dan `"yes": false` berarti bukan orang itu. `faces` boleh dihitung ulang kapan saja, gunanya supaya perangkat lain tidak perlu memindai foto yang sama. Kalau berbeda, `face_mark` yang menang.
+**Wajah:** HP dan komputer menyamakannya lewat [`core/src/share_people.rs`](../core/src/share_people.rs). Letak kotaknya bagian dari lebar dan tinggi foto yang sudah tegak, 0 sampai 1. `person`, `face_mark`, dan `person_apart` adalah keputusan pengguna, sama dengan tabel bernama sama di `core/src/people.rs` (kolom `changed` menjadi `at`, baris `void = 1` dikirim sebagai `null`). Orang dengan `changed = 0` belum pernah disentuh pengguna dan tidak dikirim. `face_mark` tanpa `person` berarti kotak itu bukan wajah, dan `"yes": false` berarti bukan orang itu.
+
+Tiap perangkat mengelompokkan wajahnya sendiri. `person_faces` memberi tahu perangkat lain wajah mana saja milik orang yang sudah diberi nama. Isinya hanya bertambah, atau berkurang kalau wajahnya ditandai salah, supaya dua perangkat tidak saling mengubah terus. `faces` dikirim untuk foto yang sudah aman di NAS, supaya perangkat lain tidak perlu memindai foto yang sama. Kalau berbeda, `face_mark` yang menang. Nama yang sama di dua perangkat, dengan wajah contoh yang sama, digabung ke `uid` yang lebih kecil.
 
 ## Yang sengaja belum ada
 

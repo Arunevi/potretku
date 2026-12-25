@@ -1,7 +1,7 @@
 //! Orang, koreksi wajah, dan hasil pindai yang sama di semua perangkat, lewat catatan perubahan di NAS.
 //!
 //! Tiap perangkat mengelompokkan wajahnya sendiri, jadi nomor kelompoknya berbeda-beda. Yang dibagikan adalah
-//! keputusan pengguna (`person`, `face`, `apart`), beberapa wajah contoh untuk tiap orang (`person_faces`), dan
+//! keputusan pengguna (`person`, `face_mark`, `person_apart`), beberapa wajah contoh untuk tiap orang (`person_faces`), dan
 //! hasil pindai tiap foto (`faces`), supaya foto yang sama cukup dipindai satu perangkat.
 
 use std::collections::{HashMap, HashSet};
@@ -25,7 +25,7 @@ CREATE INDEX IF NOT EXISTS share_faces_unsent ON share_faces(sha) WHERE sent = 0
 ";
 
 pub(crate) const SCAN: &str = "faces";
-pub(crate) const PEOPLE_KINDS: [&str; 4] = ["person", "person_faces", "face", "apart"];
+pub(crate) const PEOPLE_KINDS: [&str; 4] = ["person", "person_faces", "face_mark", "person_apart"];
 /// Wajah contoh per orang, dan per masa sekitar tiga bulan. Wajah anak kecil berubah dari tahun ke tahun.
 const SAMPLES: usize = 80;
 const SAMPLES_EACH: usize = 4;
@@ -72,8 +72,9 @@ fn know(tx: &Transaction, kind: &str, k: &str, on: bool) -> Result<()> {
     Ok(())
 }
 
+/// Kotak dari kolom `x`, `y`, `w`, `h`, atau dari empat angka berurutan.
 fn area_of(v: &Value) -> Option<FaceBox> {
-    let n = |i: usize| v.get(i).and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite());
+    let n = |i: usize| if v.is_array() { v.get(i) } else { v.get(["x", "y", "w", "h"][i]) }.and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite());
     Some(FaceBox { x: n(0)?, y: n(1)?, w: n(2)?, h: n(3)? })
 }
 
@@ -84,6 +85,14 @@ fn short(v: f32) -> f64 {
 
 fn area_json(a: &FaceBox) -> [f64; 4] {
     [a.x, a.y, a.w, a.h].map(short)
+}
+
+/// Menambahkan letak kotaknya ke `v`.
+fn with_area(mut v: Value, a: &FaceBox) -> Value {
+    for (k, n) in ["x", "y", "w", "h"].into_iter().zip(area_json(a)) {
+        v[k] = n.into();
+    }
+    v
 }
 
 /// Wajah contoh: SHA-256 fotonya, letaknya, dan masanya.
@@ -154,9 +163,9 @@ pub(crate) fn note(tx: &Transaction, side: &Side, old: &Notes) -> Result<()> {
         // Begitu juga tujuan penggabungan yang orangnya belum sampai ke sini.
         let merged = match p.merged {
             Some(m) => uid.get(&m).copied(),
-            None => was(&k)["merged"].as_str().filter(|u| !here.contains(u)),
+            None => was(&k)["into"].as_str().filter(|u| !here.contains(u)),
         };
-        let v = json!({"name": p.name, "hidden": p.hidden, "pinned": p.pinned, "cover": cover, "merged": merged});
+        let v = json!({"name": p.name, "hidden": p.hidden, "pinned": p.pinned, "cover": cover, "into": merged});
         if v != *was(&k) {
             fresh.insert(k, v);
         }
@@ -178,7 +187,7 @@ pub(crate) fn note(tx: &Transaction, side: &Side, old: &Notes) -> Result<()> {
         let mut s = tx.prepare_cached("SELECT uid, photo_id, x, y, w, h, person_id, yes, void, changed FROM face_mark")?;
         let mut rows = s.query([])?;
         while let Some(r) = rows.next()? {
-            let k = key("face", r.get::<_, String>(0)?);
+            let k = key("face_mark", r.get::<_, String>(0)?);
             if r.get(8)? {
                 if !was(&k).is_null() {
                     fresh.insert(k, Value::Null);
@@ -191,8 +200,8 @@ pub(crate) fn note(tx: &Transaction, side: &Side, old: &Notes) -> Result<()> {
             }
             let Some(photo) = sha.get(&r.get(1)?) else { continue };
             let a = FaceBox { x: r.get(2)?, y: r.get(3)?, w: r.get(4)?, h: r.get(5)? };
-            let v = json!({"photo": photo, "area": area_json(&a), "person": person.map(|p| uid[&p]), "yes": r.get::<_, bool>(7)?, "at": r.get::<_, i64>(9)?});
-            fresh.insert(k, v);
+            let v = json!({"photo": photo, "person": person.map(|p| uid[&p]), "yes": r.get::<_, bool>(7)?, "at": r.get::<_, i64>(9)?});
+            fresh.insert(k, with_area(v, &a));
         }
     }
 
@@ -202,17 +211,17 @@ pub(crate) fn note(tx: &Transaction, side: &Side, old: &Notes) -> Result<()> {
         let (a, b) = r?;
         let (Some(a), Some(b)) = (uid.get(&a), uid.get(&b)) else { continue };
         let k = format!("{}/{}", a.min(b), a.max(b));
-        if was(&key("apart", &*k)).is_null() {
-            fresh.insert(key("apart", &*k), true.into());
+        if was(&key("person_apart", &*k)).is_null() {
+            fresh.insert(key("person_apart", &*k), true.into());
         }
-        know(tx, "apart", &k, true)?;
+        know(tx, "person_apart", &k, true)?;
         apart.insert(k);
     }
-    for k in known(tx, "apart")?.into_iter().filter(|k| !apart.contains(k)) {
-        if !was(&key("apart", &*k)).is_null() {
-            fresh.insert(key("apart", &*k), Value::Null);
+    for k in known(tx, "person_apart")?.into_iter().filter(|k| !apart.contains(k)) {
+        if !was(&key("person_apart", &*k)).is_null() {
+            fresh.insert(key("person_apart", &*k), Value::Null);
         }
-        know(tx, "apart", &k, false)?;
+        know(tx, "person_apart", &k, false)?;
     }
 
     note_samples(tx, &all, &sha, old, &mut fresh)?;
@@ -321,7 +330,7 @@ pub(crate) fn apply(tx: &Transaction, side: &Side, notes: &Notes) -> Result<bool
             (None, m) => m.map(|m| m.0),
         };
         // Tujuan yang belum sampai dianggap belum digabung, dan dipasang di putaran berikutnya.
-        let merged = v["merged"].as_str().and_then(|m| ids.get(m)).copied().filter(|m| *m != p.id);
+        let merged = v["into"].as_str().and_then(|m| ids.get(m)).copied().filter(|m| *m != p.id);
         if (&*p.name, p.hidden, p.pinned, p.merged) != (name, hidden, pinned, merged) || p.cover != cover {
             tx.prepare_cached("UPDATE person SET name = ?, hidden = ?, pinned = ?, cover = ?, merged = ?, changed = MAX(changed, ?) WHERE id = ?")?
                 .execute(params![name, hidden, pinned, cover, merged, at.max(1), p.id])?;
@@ -344,17 +353,17 @@ pub(crate) fn apply(tx: &Transaction, side: &Side, notes: &Notes) -> Result<bool
     }
 
     // --- Pasangan yang berbeda ---
-    let apart = known(tx, "apart")?;
-    for (k, v, at) in of("apart") {
+    let apart = known(tx, "person_apart")?;
+    for (k, v, at) in of("person_apart") {
         let Some((Some(a), Some(b))) = k.split_once('/').map(|(a, b)| (ids.get(a), ids.get(b))) else { continue };
         let (a, b) = (a.min(b), a.max(b));
         if v.is_null() {
             any |= tx.execute("DELETE FROM person_apart WHERE a = ? AND b = ?", [a, b])? > 0;
-            know(tx, "apart", k, false)?;
+            know(tx, "person_apart", k, false)?;
         } else if !apart.contains(k) {
             any |= tx.execute("INSERT OR IGNORE INTO person_apart VALUES(?, ?, ?)", [a, b, &at])? > 0;
             tx.execute("DELETE FROM person_hint WHERE a = ? AND b = ?", [a, b])?;
-            know(tx, "apart", k, true)?;
+            know(tx, "person_apart", k, true)?;
         }
     }
 
@@ -362,7 +371,7 @@ pub(crate) fn apply(tx: &Transaction, side: &Side, notes: &Notes) -> Result<bool
     let free: HashSet<i64> = tx.prepare_cached("SELECT id FROM person WHERE changed = 0")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     any |= apply_samples(tx, side, notes, &ids, &merged, &free)?;
     let mut touched: HashSet<i64> = HashSet::new();
-    for (u, v, _) in of("face") {
+    for (u, v, _) in of("face_mark") {
         if v.is_null() {
             let photo: Option<i64> = tx
                 .prepare_cached("UPDATE face_mark SET void = 1 WHERE uid = ? AND void = 0 RETURNING photo_id")?
@@ -376,7 +385,7 @@ pub(crate) fn apply(tx: &Transaction, side: &Side, notes: &Notes) -> Result<bool
             continue;
         }
         let Some(photos) = v["photo"].as_str().and_then(|s| side.ids.get(s)) else { continue };
-        let Some(a) = area_of(&v["area"]) else { continue };
+        let Some(a) = area_of(v) else { continue };
         let person = match v["person"].as_str() {
             Some(p) => match ids.get(p) {
                 Some(p) => Some(*p),
@@ -405,6 +414,7 @@ fn apply_samples(tx: &Transaction, side: &Side, notes: &Notes, ids: &HashMap<&st
     let mut list: Vec<(&str, &Value)> = notes.iter().filter(|(k, _)| k.0 == "person_faces").map(|(k, v)| (&*k.1, &v.0)).collect();
     list.sort_unstable_by_key(|p| p.0);
     let mut gone: HashSet<i64> = HashSet::new();
+    let mut opened: HashSet<i64> = HashSet::new();
     for (u, v) in list {
         let Some(p) = ids.get(u).map(|p| root(merged, *p)).filter(|p| !gone.contains(p)) else { continue };
         let mut twins: HashMap<i64, usize> = HashMap::new();
@@ -421,8 +431,9 @@ fn apply_samples(tx: &Transaction, side: &Side, notes: &Notes, ids: &HashMap<&st
                 match f.person {
                     _ if no => {}
                     Some(o) if !free.contains(&o) => *twins.entry(o).or_default() += 1,
-                    _ => {
+                    o => {
                         tx.prepare_cached("UPDATE face SET person_id = ? WHERE id = ?")?.execute([p, f.id])?;
+                        opened.extend(o);
                         any = true;
                     }
                 }
@@ -444,6 +455,10 @@ fn apply_samples(tx: &Transaction, side: &Side, notes: &Notes, ids: &HashMap<&st
             gone.insert(from);
             any = true;
         }
+    }
+    // Kelompok yang ternyata orang itu dibuka, supaya wajah yang bukan contoh dicocokkan lagi dan tidak tertinggal.
+    for o in opened {
+        tx.prepare_cached("UPDATE face SET person_id = NULL WHERE person_id = ? AND fixed = 0")?.execute([o])?;
     }
     Ok(any)
 }
@@ -479,7 +494,7 @@ fn from_text(s: &str) -> Option<Vec<u8>> {
 }
 
 fn scan_json(faces: &[FoundFace]) -> Value {
-    let one = |f: &FoundFace| json!({"area": area_json(&f.area), "score": short(f.score), "quality": short(f.quality), "print": to_text(&f.print)});
+    let one = |f: &FoundFace| with_area(json!({"score": short(f.score), "quality": short(f.quality), "print": to_text(&f.print)}), &f.area);
     json!({"model": MODEL, "faces": faces.iter().map(one).collect::<Vec<_>>()})
 }
 
@@ -491,7 +506,7 @@ fn scan_read(data: &str) -> Option<Vec<FoundFace>> {
     }
     let one = |f: &Value| {
         let print = from_text(f["print"].as_str()?).filter(|p| p.len() == PRINT)?;
-        Some(FoundFace { area: area_of(&f["area"])?, score: f["score"].as_f64()? as f32, quality: f["quality"].as_f64()? as f32, print })
+        Some(FoundFace { area: area_of(f)?, score: f["score"].as_f64()? as f32, quality: f["quality"].as_f64()? as f32, print })
     };
     v["faces"].as_array()?.iter().map(one).collect()
 }
@@ -638,7 +653,7 @@ mod tests {
         let back = scan_read(&v).unwrap();
         assert_eq!((back.len(), back[0].area, &back[0].print), (1, f.area, &f.print));
         assert!(scan_read(&v.replace("\"model\":1", "\"model\":999")).is_none());
-        assert!(scan_read(&v.replace("0.1", "\"x\"")).is_none());
+        assert!(scan_read(&v.replace("0.1", "\"salah\"")).is_none());
         assert_eq!(scan_read(r#"{"model":1,"faces":[]}"#).unwrap().len(), 0);
     }
 }

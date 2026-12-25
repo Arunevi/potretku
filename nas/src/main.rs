@@ -133,7 +133,7 @@ fn background(nas: &Arc<Nas>) {
     let mut last: Option<Instant> = None;
     loop {
         if last.is_none_or(|t| t.elapsed() > Duration::from_secs(6 * 3600)) {
-            if let Err(p) = nas.scan().and_then(|()| nas.discard_old()) {
+            if let Err(p) = nas.scan().and_then(|()| nas.discard_old()).and_then(|()| nas.empty_trash().map(drop)) {
                 eprintln!("Pendataan gagal: {}", p.message);
                 std::thread::sleep(Duration::from_secs(60));
             }

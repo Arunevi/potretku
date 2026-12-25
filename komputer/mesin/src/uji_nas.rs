@@ -47,6 +47,7 @@ impl Rumah {
             layout: Layout::Month,
             reserve: 0,
             port: 0,
+            trash_days: 30,
         })
         .unwrap();
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();

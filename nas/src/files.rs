@@ -1,4 +1,5 @@
-//! Semua yang menyentuh file foto. Tidak ada satu pun yang menimpa atau menghapus file milik pengguna.
+//! Semua yang menyentuh file foto. Tidak ada satu pun yang menimpa file milik pengguna, dan yang boleh dihapus
+//! hanya isi tempat sampah Potretku sendiri, lihat `trash.rs`.
 
 use std::fs::{self, File};
 use std::io::{self, Read};

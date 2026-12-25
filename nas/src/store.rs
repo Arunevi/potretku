@@ -28,6 +28,9 @@ CREATE TABLE change(kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, 
   seq INTEGER NOT NULL UNIQUE, PRIMARY KEY(kind, key)) WITHOUT ROWID;
 ";
 
+/// Dibuat terpisah dari `SCHEMA`, supaya data dari versi sebelumnya ikut mendapatkannya.
+const TRASH: &str = "CREATE TABLE IF NOT EXISTS trash(sha BLOB PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID;";
+
 pub fn open(path: &Path) -> Result<Connection> {
     let mut c = Connection::open(path)?;
     c.busy_timeout(std::time::Duration::from_secs(10))?;
@@ -41,6 +44,7 @@ pub fn open(path: &Path) -> Result<Connection> {
         tx.pragma_update(None, "user_version", 1)?;
         tx.commit()?;
     }
+    c.execute_batch(TRASH)?;
     Ok(c)
 }
 
@@ -267,6 +271,15 @@ pub fn settle_gone(c: &mut Connection) -> Result<usize> {
     Ok(lost)
 }
 
+/// Menandai satu foto hilang, kalau memang tidak ada lagi filenya yang tercatat.
+pub fn mark_gone(c: &Connection, sha: &[u8]) -> Result<()> {
+    c.prepare_cached(&format!(
+        "UPDATE photo SET gone = 1, seq = {NEXT_SEQ} WHERE sha = ?1 AND gone = 0 AND NOT EXISTS(SELECT 1 FROM file WHERE sha = ?1)"
+    ))?
+    .execute([sha])?;
+    Ok(())
+}
+
 fn photo_row(r: &Row) -> Result<(Vec<u8>, NasPhoto)> {
     let sha: Vec<u8> = r.get("sha")?;
     let mut thumbs = vec![];
@@ -335,6 +348,38 @@ pub fn photo_totals(c: &Connection) -> Result<(u64, u64)> {
 /// `column` hanya `small` atau `medium`.
 pub fn set_thumb(c: &Connection, sha: &[u8], column: &str) -> Result<()> {
     c.execute(&format!("UPDATE photo SET {column} = 1, seq = {NEXT_SEQ} WHERE sha = ? AND {column} = 0"), [sha])?;
+    Ok(())
+}
+
+// --- Tempat sampah ---
+
+pub fn put_trash(c: &Connection, sha: &[u8], at: i64) -> Result<()> {
+    c.execute("INSERT INTO trash VALUES(?,?) ON CONFLICT(sha) DO UPDATE SET at = excluded.at", params![sha, at])?;
+    Ok(())
+}
+
+/// Mencatat isi tempat sampah yang belum tercatat, misalnya karena data layanan dibuat ulang.
+pub fn find_trash(c: &Connection, sha: &[u8], at: i64) -> Result<()> {
+    c.execute("INSERT OR IGNORE INTO trash VALUES(?,?)", params![sha, at])?;
+    Ok(())
+}
+
+pub fn drop_trash(c: &Connection, sha: &[u8]) -> Result<()> {
+    c.execute("DELETE FROM trash WHERE sha = ?", [sha])?;
+    Ok(())
+}
+
+pub fn in_trash(c: &Connection, sha: &[u8]) -> Result<bool> {
+    c.prepare_cached("SELECT 1 FROM trash WHERE sha = ?")?.exists([sha])
+}
+
+/// Yang terakhir dibuang lebih dulu.
+pub fn trash(c: &Connection) -> Result<Vec<([u8; 32], i64)>> {
+    c.prepare_cached("SELECT sha, at FROM trash ORDER BY at DESC, sha")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+}
+
+pub fn drop_thumbs(c: &Connection, sha: &[u8]) -> Result<()> {
+    c.execute("UPDATE photo SET small = 0, medium = 0 WHERE sha = ?", [sha])?;
     Ok(())
 }
 

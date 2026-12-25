@@ -52,6 +52,7 @@ impl Rumah {
             layout: potretku_nas::files::Layout::Month,
             reserve: 0,
             port: 0,
+            trash_days: 30,
         })
         .unwrap();
         nas.scan().unwrap();
