@@ -39,6 +39,10 @@ fun scenes(out: File, images: SampleImages): Map<String, () -> Stage> = mapOf(
         s.drag(200f, 700f, 200f, 480f, 6); s.frames(12); s.shot("utama-2-gulir"); s.frames(200)
         s.drag(100f, 300f, 330f, 520f, 8, hold = 26); s.frames(20); s.shot("utama-3-pilih")
         app.back(); s.frames(20)
+        // Ditahan di dekat tepi bawah tanpa digeser: tetap satu foto, walau gridnya bisa bergulir sendiri di sana.
+        s.drag(100f, 770f, 100f, 770f, 1, hold = 90); s.frames(10); s.shot("utama-3b-tahan")
+        check(app.selection.ids.size == 1) { "Yang terpilih ${app.selection.ids.size} foto, padahal jarinya diam" }
+        app.back(); s.frames(20)
         app.pick(Tab.Albums); s.frames(30); s.shot("utama-4-album")
         app.push(Route.Grid(Source.Album(2), "Liburan Bali", 2)); s.frames(5); s.shot("utama-5-masuk"); s.frames(40); s.shot("utama-6-isi")
         app.back(); s.frames(40); app.push(Route.Settings); s.frames(40); s.shot("utama-7-atur")

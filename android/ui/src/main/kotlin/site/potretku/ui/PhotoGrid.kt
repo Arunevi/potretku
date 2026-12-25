@@ -437,7 +437,10 @@ private suspend fun PointerInputScope.gridGestures(
     tracker.addPosition(down.uptimeMillis, down.position)
     var pos = down.position
     var auto: Job? = null
-    var origin = -1
+    var origin = -1L
+    // Selama jarinya diam, hanya foto yang ditekan yang terpilih. Isi grid bisa bergeser sendiri di bawahnya,
+    // misalnya saat nama tempatnya baru terbaca.
+    var wandered = false
     var base = emptySet<Long>()
     var adding = true
     var startSpan = 1f
@@ -447,9 +450,10 @@ private suspend fun PointerInputScope.gridGestures(
     var pending = 0f
 
     fun extend() {
-        val to = state.indexAt(pos.x, pos.y.coerceIn(0f, size.height.toFloat()), 12.dp.toPx())
-        if (to < 0) return
-        val range = (min(origin, to)..max(origin, to)).map { state.timeline.ids[it] }
+        val from = state.timeline.indexOf(origin)
+        val to = if (wandered) state.indexAt(pos.x, pos.y.coerceIn(0f, size.height.toFloat()), 12.dp.toPx()) else from
+        if (from < 0 || to < 0) return
+        val range = (min(from, to)..max(from, to)).map { state.timeline.ids[it] }
         val next = if (adding) base + range else base - range.toSet()
         if (next != selection.ids) selection.ids = next
     }
@@ -464,15 +468,16 @@ private suspend fun PointerInputScope.gridGestures(
                     mode = Mode.Ignore
                 } else {
                     mode = Mode.Select
-                    origin = i
+                    origin = state.timeline.ids[i]
                     base = selection.ids
-                    adding = state.timeline.ids[i] !in base
+                    adding = origin !in base
                     buzz()
                     extend()
                     auto = scope.launch {
                         val edge = 110.dp.toPx()
                         state.autoScroll({
                             when {
+                                !wandered -> 0f
                                 pos.y < edge -> (pos.y - edge) / 7
                                 pos.y > size.height - edge -> (pos.y - size.height + edge) / 7
                                 else -> 0f
@@ -546,6 +551,7 @@ private suspend fun PointerInputScope.gridGestures(
                 change.consume()
             }
             Mode.Select -> {
+                wandered = wandered || (pos - down.position).getDistance() > slop
                 extend()
                 change.consume()
             }
