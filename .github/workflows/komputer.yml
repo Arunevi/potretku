@@ -73,7 +73,7 @@ jobs:
       TAURI: npx --yes @tauri-apps/cli@2.13.1
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -102,6 +102,20 @@ jobs:
             cp "$T"/*-setup.exe "$RUNNER_TEMP/dua/Potretku-9.9.9-windows.exe"
           fi
           ls -l "$RUNNER_TEMP/satu" "$RUNNER_TEMP/dua"
+      # Disimpan sekarang, supaya uji yang gagal sesudah ini tidak membuat bangunan berikutnya mulai dari nol.
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            komputer/target
+          key: komputer-apl-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}-${{ github.sha }}
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: aplikasi-mac
+          path: |
+            ${{ runner.temp }}/satu/*
+            ${{ runner.temp }}/dua/*
       - name: Pasang
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
@@ -128,13 +142,6 @@ jobs:
         with:
           name: gambar-${{ runner.os }}
           path: ${{ runner.temp }}/hasil
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'macOS'
-        with:
-          name: aplikasi-mac
-          path: |
-            ${{ runner.temp }}/satu/*
-            ${{ runner.temp }}/dua/*
 
   silicon:
     name: Aplikasi (Apple Silicon)

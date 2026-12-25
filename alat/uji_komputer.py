@@ -117,9 +117,14 @@ def jalankan(apl, uji, lingkungan, gambar, awal, batas, dibuka_pemasang=None):
     env = {**os.environ, "POTRETKU_HASIL": str(hasil), "POTRETKU_SKRIP": str(skrip), **lingkungan}
     with open(gambar / f"{awal}.log", "ab") as log:
         p = subprocess.Popen([apl], env=env, stdout=log, stderr=log)
-    mulai = time.time()
+    mulai, h = time.time(), {"langkah": {}, "galat": []}
     while time.time() - mulai < batas:
         time.sleep(0.2)
+        # Saat memperbarui, aplikasi lamanya memang menutup diri.
+        if p.poll() is not None and "baru" not in uji and not hasil.exists():
+            print(f"\n== {awal}: aplikasinya berhenti sendiri, kode {p.returncode}")
+            time.sleep(15)
+            break
         if dibuka_pemasang and p.poll() is not None:
             pid, v = terbuka_versi(apl)
             if v == dibuka_pemasang:
@@ -151,7 +156,20 @@ def jalankan(apl, uji, lingkungan, gambar, awal, batas, dibuka_pemasang=None):
         hasil.unlink()
     potret(str(gambar / f"{awal}-macet.png"))
     p.kill()
-    sys.exit(f"{awal}: tidak ada laporan dalam {batas} detik")
+    periksa(awal, h)
+    laporan_macet()
+    sys.exit(f"{awal}: tidak ada laporan sampai {time.time() - mulai:.0f} detik")
+
+
+def laporan_macet():
+    """Inti laporan macOS tentang aplikasi yang berhenti mendadak."""
+    for f in sorted((pathlib.Path.home() / "Library/Logs/DiagnosticReports").glob("Potretku*.ips")) if MAC else []:
+        isi = json.loads(f.read_text().split("\n", 1)[1])
+        gambar = [g.get("name", "?") for g in isi["usedImages"]]
+        print(f"\n== {f.name}", json.dumps(isi.get("exception")), json.dumps(isi.get("asi")), json.dumps(isi.get("termination")))
+        for nama, bingkai in (("pengecualian", isi.get("lastExceptionBacktrace")), ("utas", isi["threads"][isi.get("faultingThread", 0)]["frames"])):
+            for b in (bingkai or [])[:32]:
+                print(f"  {nama}: {gambar[b['imageIndex']]} {b.get('symbol') or hex(b['imageOffset'])} {b.get('sourceFile', '')}:{b.get('sourceLine', '')}")
 
 
 def lembar(folder):
