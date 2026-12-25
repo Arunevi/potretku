@@ -46,6 +46,21 @@ sampai() {
   done
   return 1
 }
+# Menunggu Potretku menyebut semua foto aman, lalu mencetak jumlah "Aman di NAS" dari tampilan yang sama.
+# Sekali saja tulisannya muncul dengan jumlah yang salah, itu janji palsu, jadi tidak ditunggu sampai benar.
+jumlah_aman() {
+  local l
+  for _ in $(seq "${1:-90}"); do
+    l=$(layar)
+    if [[ $l == *'text="Semua foto aman di NAS"'* ]]; then
+      python3 -c 'import re, sys; print(re.search(r"text=\"Aman di NAS\".*?text=\"([\d.]+)\"", sys.stdin.read(), re.S)[1].replace(".", ""))' <<< "$l"
+      return
+    fi
+    sleep 1
+  done
+  echo "tidak pernah disebut aman"
+}
+wifi() { adb shell cmd wifi status | grep -q "Wifi is connected"; }
 pindai() { adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null; }
 
 echo 0 > "$net"
@@ -72,8 +87,12 @@ PY
 foto_nas "$d/lama/Foto lama/kakek.jpg" 990003 "2027:02:01 09:00:00"
 POTRETKU_TUJUAN=$d/tujuan POTRETKU_DATA=$d/data POTRETKU_LAMA=$d/lama POTRETKU_PORT=8471 POTRETKU_SISA_GB=1 POTRETKU_NAMA="NAS uji" "$nas" > "$out/nas.txt" 2>&1 & layanan=$!
 trap 'kill $jaringan $layanan 2>/dev/null; rm -rf "$d"' EXIT
-sleep 2
-kode=$(sed -n 's/^Kode   : //p' "$out/nas.txt" | tail -1)
+for _ in $(seq 60); do
+  kode=$(sed -n 's/^Kode   : //p' "$out/nas.txt" | tail -1)
+  [ -n "$kode" ] && break
+  sleep 0.5
+done
+[ -n "$kode" ] || { echo "Layanan NAS tidak mencetak kode."; cat "$out/nas.txt"; exit 1; }
 
 adb uninstall $app >/dev/null 2>&1
 adb shell 'rm -rf /sdcard/DCIM/*'
@@ -82,6 +101,13 @@ adb shell "mkdir -p /sdcard/DCIM && tar -C /sdcard/DCIM -xf /data/local/tmp/foto
 rm "$d/foto.tar"
 pindai
 adb shell cmd uimode night no
+# Emulatornya kadang menyala tanpa Wi-Fi, dan Potretku memang menunggu Wi-Fi.
+for n in $(seq 60); do
+  wifi && break
+  [ $((n % 15)) = 0 ] && { echo "Wi-Fi belum tersambung, dinyalakan ulang"; adb shell svc wifi disable; sleep 2; adb shell svc wifi enable; }
+  sleep 2
+done
+wifi || { echo "Emulatornya tidak punya Wi-Fi, jadi sync tidak bisa diuji."; adb shell cmd wifi status; exit 1; }
 adb reverse tcp:8470 tcp:8470
 adb install -r "$apk" >/dev/null || exit 1
 for p in READ_MEDIA_IMAGES READ_MEDIA_VIDEO ACCESS_MEDIA_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $app android.permission.$p; done
@@ -189,8 +215,7 @@ cek "tidak menyebut semua foto aman" "" "$(letak "Semua foto aman")"
 for p in READ_MEDIA_IMAGES READ_MEDIA_VIDEO; do adb shell pm grant $app android.permission.$p; done
 adb shell am force-stop $app
 adb shell am start -W -n $app/.MainActivity --ez sync true >/dev/null
-ada "semua aman lagi setelah izinnya penuh" "Semua foto aman di NAS" 90
-ada "semua foto di HP tercatat lagi, bukan hanya tulisannya" "$(di_hp | wc -l)\"" 40
+cek "disebut aman lagi hanya setelah semua foto di HP dihitung" "$(di_hp | wc -l)" "$(jumlah_aman)"
 cek "tidak ada yang dikirim ulang" "$sebelum" "$(banyak)"
 
 echo "== foto yang hanya ada di NAS"

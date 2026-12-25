@@ -65,6 +65,9 @@ enum class SyncStatus {
     Ready,
     Sending,
     Checking,
+
+    /** Isi galeri di HP belum selesai dibaca, jadi belum diketahui ada foto baru atau tidak. */
+    Looking,
     Done,
 
     /** Kirim otomatis mati, dan masih ada antrean. */
@@ -193,6 +196,7 @@ private fun face(v: SyncView): Face = when (v.status) {
         Fmt.size(v.queuedBytes) + " lagi" + (v.now?.speed?.takeIf { it > 0 }?.let { ", ${Fmt.size(it)} per detik" } ?: ""), "Jeda", false,
     )
     SyncStatus.Checking -> Face("Mencocokkan", "Menanyakan satu per satu ke NAS, apakah semuanya masih ada di sana.", "Jeda", false)
+    SyncStatus.Looking -> Face("Membaca foto di HP", "Sebentar, Potretku sedang mencari foto yang belum tersalin.", "Periksa sekarang", false)
     SyncStatus.Done -> if (v.partial) {
         Face("Foto yang diizinkan aman di NAS", "Potretku hanya boleh melihat sebagian foto di HP ini. Foto lainnya belum tentu tersalin.", "Izinkan semua foto")
     } else {
@@ -337,6 +341,7 @@ private fun act(app: AppState, status: SyncStatus) {
     val s = b.syncer
     when (status) {
         SyncStatus.Sending, SyncStatus.Checking -> s.pause()
+        SyncStatus.Looking -> s.check()
         SyncStatus.Done -> if (s.view.value.partial) b.requestAccess() else s.check()
         SyncStatus.NoAccess -> b.requestAccess()
         SyncStatus.NoLocation -> b.requestLocation()

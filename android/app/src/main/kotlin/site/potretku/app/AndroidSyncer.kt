@@ -77,6 +77,7 @@ class AndroidSyncer(
     private val images: AndroidImages,
     private val access: () -> Access,
     private val location: () -> Boolean,
+    private val scanned: () -> Boolean,
     private val rescan: suspend () -> Unit,
     private val changed: () -> Unit,
 ) : Syncer {
@@ -323,6 +324,7 @@ class AndroidSyncer(
             // Sebentar lagi jalan, jadi jangan sempat terbaca sebagai macet.
             s.queued > s.troubled && mayRun() && job?.isActive == true -> SyncStatus.Sending
             s.queued > 0 -> SyncStatus.Waiting
+            !scanned() -> SyncStatus.Looking
             else -> SyncStatus.Done
         }
         val v = SyncView(status, s.nas, s.address, s.total.toInt(), s.safe.toInt(), s.queued.toInt(), s.queuedBytes, s.troubled.toInt(), s.lastDone, now.takeIf { status == SyncStatus.Sending }, access() == Access.Partial)

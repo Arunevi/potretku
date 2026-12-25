@@ -88,7 +88,10 @@ class AndroidBackend(private val context: Context) : Backend {
     private var activity: MainActivity? = null
     private var idle: Job? = null
     private val scanning = Mutex()
-    override val syncer: AndroidSyncer = AndroidSyncer(context, library, scope, nas, images, { access.value }, { locationAccess.value }, { rescan() }, { revision.intValue++ })
+
+    /** Isi galeri sudah dibaca sampai habis sejak Potretku menyala atau izinnya berubah. Sebelum itu, jumlah fotonya belum bisa dipercaya. */
+    private var scanned = false
+    override val syncer: AndroidSyncer = AndroidSyncer(context, library, scope, nas, images, { access.value }, { locationAccess.value }, { scanned }, { rescan() }, { revision.intValue++ })
 
     init {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -127,6 +130,7 @@ class AndroidBackend(private val context: Context) : Backend {
         val place = Permissions.location(context)
         if (now == access.value && place == locationAccess.value && now != Access.Partial) return
         access.value = now
+        scanned = false
         scope.launch {
             io {
                 scanner.forget()
@@ -148,9 +152,11 @@ class AndroidBackend(private val context: Context) : Backend {
     // --- Pemindaian ---
 
     suspend fun rescan(): Unit = scanning.withLock {
-        if (access.value == Access.None) return@withLock
+        val seen = access.value
+        if (seen == Access.None) return@withLock
         val start = System.nanoTime()
-        val news = io { runCatching { scanner.scan(::changed) }.onFailure { Log.w(TAG, "Pemindaian gagal", it) }.getOrDefault(false) }
+        val result = io { runCatching { scanner.scan(::changed) }.onFailure { Log.w(TAG, "Pemindaian gagal", it) } }
+        val news = result.getOrDefault(false)
         Log.i(TAG, "Pemindaian ${since(start)} ms, berubah: $news")
         people.refresh()
         if (news) {
@@ -162,6 +168,12 @@ class AndroidBackend(private val context: Context) : Backend {
             idle?.cancel()
             syncer.refresh()
             syncer.kick()
+        }
+        if (!scanned && result.isSuccess && access.value == seen) {
+            // Antreannya dibaca dulu, supaya "aman" tidak sempat muncul dari hitungan lama.
+            syncer.refresh()
+            scanned = true
+            syncer.conditionsChanged()
         }
         // Saat dibangunkan untuk mengirim foto atau mencari wajah, gambar kecil menunggu sampai Potretku dibuka.
         if (idle?.isActive != true && activity != null) idle = scope.launch {
