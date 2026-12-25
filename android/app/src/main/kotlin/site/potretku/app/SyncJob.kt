@@ -36,7 +36,10 @@ private const val NEW_TOO = 5
 private const val PATROL = 2
 
 /** Kirim begitu jaringannya cocok. */
-private const val SOON = 3
+internal const val SOON = 3
+
+/** Nama pekerjaan di daftar yang sedang memakai pengirim. */
+internal fun workName(id: Int) = "kerja $id"
 
 /** Kiriman besar yang dimulai pengguna, dengan notifikasi kemajuan. */
 private const val LARGE = 4
@@ -142,7 +145,7 @@ class SyncJob : JobService() {
                             show(p)
                         }
                     } else null
-                    val more = syncer.work("kerja ${p.jobId}")
+                    val more = syncer.work(workName(p.jobId))
                     watch?.cancel()
                     Log.i(TAG, "Pekerjaan ${p.jobId} selesai, masih ada: $more")
                     if (p.jobId == LARGE && more) SyncJobs.soon(this@SyncJob, syncer.rules.value)

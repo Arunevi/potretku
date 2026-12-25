@@ -402,7 +402,7 @@ class AndroidSyncer(
         val unfinished = state.queued > state.troubled && mayAsk()
         conditionsChanged()
         // Yang sudah berjalan di latar belakang tidak dijadwalkan ulang, karena Android menghentikannya dulu.
-        if (unfinished && holders.isEmpty()) SyncJobs.soon(context, rules.value)
+        if (unfinished && workName(SOON) !in holders) SyncJobs.soon(context, rules.value)
     }
 
     /** Boleh menjadwalkan kiriman di latar belakang. */
