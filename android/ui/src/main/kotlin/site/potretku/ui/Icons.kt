@@ -69,6 +69,10 @@ enum class Glyph(private val data: String) {
     Compare("M12 3.5v17M9 6H6.5A2.5 2.5 0 0 0 4 8.5v7A2.5 2.5 0 0 0 6.5 18H9M15 6h2.5A2.5 2.5 0 0 1 20 8.5v7a2.5 2.5 0 0 1-2.5 2.5H15"),
     Sound("M4 10v4a1 1 0 0 0 1 1h2.6l4.2 3.6a.7.7 0 0 0 1.2-.5V5.9a.7.7 0 0 0-1.2-.5L7.6 9H5a1 1 0 0 0-1 1Z M16 9.2a4 4 0 0 1 0 5.6M18.6 6.8a7.5 7.5 0 0 1 0 10.4"),
     Muted("M4 10v4a1 1 0 0 0 1 1h2.6l4.2 3.6a.7.7 0 0 0 1.2-.5V5.9a.7.7 0 0 0-1.2-.5L7.6 9H5a1 1 0 0 0-1 1Z M16.5 9.700l4.6 4.6M21.100 9.700l-4.6 4.6"),
+    Cloud("M7.2 18.5a4.4 4.4 0 0 1-.5-8.8 5.6 5.6 0 0 1 10.800-.6 4.700 4.700 0 0 1-.3 9.400M12 20.500v-8m-2.800 2.700L12 12.400l2.800 2.800"),
+    Safe("M7 18.500a4.400 4.400 0 0 1-.3-8.800 5.600 5.600 0 0 1 10.800-.6 4.700 4.700 0 0 1 0 9.400Z M9.300 13.800l2 2 3.500-3.700"),
+    Nas("M7.500 3.500h9a3.500 3.500 0 0 1 3.500 3.500v10a3.500 3.500 0 0 1-3.500 3.500h-9a3.500 3.500 0 0 1-3.500-3.500v-10a3.500 3.500 0 0 1 3.500-3.500Z M9.300 7v10M14.700 7v10"),
+    Computer("M6 5h12a2 2 0 0 1 2 2v7.500a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M2.500 19.500h19"),
     ;
 
     val path: Path by lazy(LazyThreadSafetyMode.NONE) { PathParser().parsePathString(data).toPath() }
@@ -97,10 +101,15 @@ private val petal: Path by lazy(LazyThreadSafetyMode.NONE) {
 }
 
 /** Lambang Potretku: kawung empat kelopak yang membuka seperti rana kamera. [open] 0 sampai 1. */
-fun DrawScope.drawKawung(color: Color, open: Float = 1f, spin: Float = 0f) {
+fun DrawScope.drawKawung(color: Color, open: Float = 1f, spin: Float = 0f) = drawKawung(color, spin) { open }
+
+/** Setiap kelopak punya bukaannya sendiri. */
+fun DrawScope.drawKawung(color: Color, spin: Float, opened: (Int) -> Float) {
     val s = size.minDimension / 100f
     withTransform({ scale(s, s, Offset.Zero) }) {
         for (k in 0 until 4) {
+            val open = opened(k)
+            if (open <= 0f) continue
             rotate(k * 90f + spin, Offset(50f, 50f)) {
                 withTransform({ scale(open, open, Offset(50f, 50f)) }) { drawPath(petal, color, alpha = open.coerceIn(0f, 1f)) }
             }

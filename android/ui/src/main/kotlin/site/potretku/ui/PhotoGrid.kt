@@ -308,6 +308,12 @@ private class GridPainter(val state: GridState, val images: ImageSource) {
             return
         }
         badges(t, i, box, alpha)
+        if (t.isWaiting(i)) {
+            val s = 15 * density
+            val at = Offset(box.right - s - 6 * density, box.top + 6 * density)
+            drawGlyph(Glyph.Cloud, at + Offset(0f, density), s, Color.Black, 0f, alpha * 0.35f)
+            drawGlyph(Glyph.Cloud, at, s, Color.White, 0f, alpha)
+        }
         if (selecting > 0f) {
             val c = Offset(box.left + 15 * density, box.top + 15 * density)
             if (pick < 1f) {
