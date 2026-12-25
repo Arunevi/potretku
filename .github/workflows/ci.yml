@@ -59,11 +59,7 @@ jobs:
       - name: Gambar semua layar
         run: |
           gradle -p android/pratinjau --console=plain test installDist
-          export POTRETKU_CONTOH="$PWD/contoh"
-          hasil="$PWD/pratinjau"
-          cd android/pratinjau
-          # Sinyal QUIT membuat Java mencetak isi semua utasnya, jadi adegan yang macet ketahuan sebabnya.
-          timeout -s QUIT -k 5 900 build/install/pratinjau/bin/pratinjau "$hasil"
+          alat/gambar_pratinjau.sh "$PWD/contoh" "$PWD/pratinjau"
       - name: Lembar gambar
         if: always()
         run: python3 alat/lembar_gambar.py pratinjau
