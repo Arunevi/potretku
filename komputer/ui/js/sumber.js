@@ -1,5 +1,5 @@
 // Folder sumber: menambah folder, layar pertama, dan status pemindaian di menu samping.
-import { D, saat, lapor, angka, muat, ubah, lembarBerubah, sibuk, terbuka } from './data.js'
+import { D, saat, lapor, angka, muat, muatOrang, ubah, lembarBerubah, sibuk, terbuka } from './data.js'
 import { panggil } from './api.js'
 import { $, buat, pesan } from './ui.js'
 import { ikon, kawung } from './ikon.js'
@@ -78,6 +78,7 @@ export function pantau() {
       }
       if (k.lembar.length) lembarBerubah(k.lembar)
       if (k.versi !== D.versi && !sibuk()) await muat()
+      if (k.orang.versi !== D.orangVersi && !sibuk()) await muatOrang()
       if (k.memindai || k.gambar[1]) jeda = 700
       lapor('keadaan', k)
     } catch {
@@ -113,6 +114,8 @@ export function statusMesin(e) {
         ? ['Membaca daftar NAS', `${angka(jauh.menyusun)} foto`, 0.3, 'jalan']
         : semua
           ? ['Menyiapkan gambar', `${angka(selesai)} dari ${angka(semua)}`, selesai / semua, 'jalan']
+          : k.orang.jalan && k.orang.sisa
+            ? ['Mencari wajah', `Tersisa ${angka(k.orang.sisa)} foto`, 1 - k.orang.sisa / (k.orang.semua || 1), 'jalan']
           : putus
             ? ['Ada folder terputus', `${putus} tidak tersambung`, 1, 'henti']
             : [

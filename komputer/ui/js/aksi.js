@@ -338,6 +338,7 @@ export const Aksi = {
               : []),
           ]
         : []),
+      ...(A.tambahan || []),
       ...(s && !f.v ? [{ n: 'Edit', ik: 'edit', kunci: 'E', fn: () => A.edit(f) }] : []),
       '-',
       { n: 'Simpan salinan', ik: 'bagi', kunci: 'S', fn: () => Aksi.bagikan(L) },

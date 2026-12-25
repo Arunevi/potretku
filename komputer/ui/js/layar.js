@@ -23,6 +23,7 @@ import {
   daftarTempat,
   namaTempat,
   namaTempatPanjang,
+  potret,
   kecil,
   besar,
   usul,
@@ -51,6 +52,7 @@ import { Nav, bukaFoto, seretFoto, menuFoto, terapTema } from './app.js'
 import { tambahFolder } from './sumber.js'
 import { kartuPembaruan } from './pembaruan.js'
 import { kartuNas, jalurNas } from './nas.js'
+import { halamanOrang, kartuWajah, orangTampil } from './orang.js'
 
 const n1 = n => angka(n) + ' foto'
 const isi1 = L => jml(L.length ? L : { length: 0 })
@@ -75,7 +77,7 @@ const opsiGrid = x => ({
 // ================= Foto
 export function layarFoto() {
   const e = buat(
-    `<section class="layar foto" aria-label="Foto"><header class="atas"><h1 class="jg" aria-live="off"></h1><label class="cari-u">${ikon('cari')}<input placeholder="Cari tempat, tanggal, atau nama" aria-label="Cari" readonly><kbd>/</kbd></label><div class="atas-k"><div class="padat-k" title="Kerapatan">${ikon('besar')}<input type="range" id="padat" min="0" max="4" step="1" aria-label="Kerapatan grid"></div><button class="tb" data-lompat aria-label="Lompat ke tanggal" title="Lompat ke tanggal (T)">${ikon('kalender')}</button><button class="tb" data-pilih aria-label="Pilih foto" title="Pilih foto">${ikon('pilih')}</button></div></header><div class="wadah"></div></section>`,
+    `<section class="layar foto" aria-label="Foto"><header class="atas"><h1 class="jg" aria-live="off"></h1><label class="cari-u">${ikon('cari')}<input placeholder="Cari orang, tempat, atau tanggal" aria-label="Cari" readonly><kbd>/</kbd></label><div class="atas-k"><div class="padat-k" title="Kerapatan">${ikon('besar')}<input type="range" id="padat" min="0" max="4" step="1" aria-label="Kerapatan grid"></div><button class="tb" data-lompat aria-label="Lompat ke tanggal" title="Lompat ke tanggal (T)">${ikon('kalender')}</button><button class="tb" data-pilih aria-label="Pilih foto" title="Pilih foto">${ikon('pilih')}</button></div></header><div class="wadah"></div></section>`,
   )
   const kl = buat('<div class="kilas"></div>')
   const jg = $('.jg', e)
@@ -462,7 +464,7 @@ function pilihUntuk(a) {
   }
 }
 function albumPintar(a) {
-  const q = { tempat: [...(a?.aturan?.tempat || [])], tahun: [...(a?.aturan?.tahun || [])], jenis: [...(a?.aturan?.jenis || [])] }
+  const q = { tempat: [...(a?.aturan?.tempat || [])], tahun: [...(a?.aturan?.tahun || [])], jenis: [...(a?.aturan?.jenis || [])], orang: [...(a?.aturan?.orang || [])], salah_satu: !!a?.aturan?.salah_satu }
   const ch = (j, k, n) => `<button class="chip ${q[j].includes(k) ? 'on' : ''}" data-j="${j}" data-k="${esc(k)}">${esc(n)}</button>`
   const tempat = new Map()
   for (const t of daftarTempat()) for (const n of [t.d || t.n, t.g]) if (n) tempat.set(n, (tempat.get(n) || 0) + t.L.length)
@@ -470,6 +472,13 @@ function albumPintar(a) {
   const bagian = (j, isi) => (isi ? `<section><h3>${j}</h3><div class="chip-l">${isi}</div></section>` : '')
   const l = lembar(
     `<div class="pintar"><label class="isian"><span>Nama album</span><input id="pintar-n" maxlength="60" autocomplete="off" value="${esc(a?.n || '')}" placeholder="Terisi otomatis kalau dikosongkan"></label>${bagian(
+      'Orang',
+      orangTampil()
+        .filter(o => o.n || q.orang.includes(o.uid))
+        .slice(0, 40)
+        .map(o => ch('orang', o.uid, o.n || 'Belum bernama'))
+        .join('') + saklar('pintar-s', 'Cukup salah satu orang', 'Kalau mati, semuanya harus ada di foto yang sama', q.salah_satu),
+    )}${bagian(
       'Tempat',
       [...new Set([...q.tempat, ...[...tempat].sort((a, b) => b[1] - a[1]).map(x => x[0])])]
         .slice(0, 40)
@@ -481,7 +490,8 @@ function albumPintar(a) {
   const p = $('.pintar-p', l.el)
   const y = $('[data-ya]', l.el)
   const hit = () => {
-    const ada = q.tempat.length + q.tahun.length + q.jenis.length
+    const ada = q.tempat.length + q.tahun.length + q.jenis.length + q.orang.length
+    $('#pintar-s', l.el).closest('.saklar').hidden = q.orang.length < 2
     const L = ada ? linimasa().filter(f => cocokAturan(f, q)) : []
     p.innerHTML =
       L.slice(0, 5)
@@ -491,6 +501,10 @@ function albumPintar(a) {
     y.textContent = L.length ? `${a ? 'Simpan' : 'Buat'}, ${isi1(L)}` : ada ? 'Tidak ada yang cocok' : 'Buat album'
   }
   hit()
+  $('#pintar-s', l.el).onchange = v => {
+    q.salah_satu = v.target.checked
+    hit()
+  }
   l.el.addEventListener('click', v => {
     const c = v.target.closest('.chip')
     if (!c) return
@@ -502,7 +516,7 @@ function albumPintar(a) {
     hit()
   })
   y.onclick = async () => {
-    const n = $('#pintar-n', l.el).value.trim() || [q.jenis.map(namaJenis).join(', '), q.tempat.join(', '), q.tahun.join(', ')].filter(Boolean).join(', ')
+    const n = $('#pintar-n', l.el).value.trim() || [D.orang.filter(o => o.n && q.orang.includes(o.uid)).map(o => o.n).join(' dan '), q.jenis.map(namaJenis).join(', '), q.tempat.join(', '), q.tahun.join(', ')].filter(Boolean).join(', ')
     l.tutup()
     try {
       if (a) await ubah('album_ubah', { id: a.id, nama: n, aturan: q })
@@ -520,7 +534,7 @@ function albumPintar(a) {
 export function halamanIsi(o) {
   // {judul(), sub(L), isi(), sampul(), ak(L), lain(x, y), kosong, album, putar}
   const e = buat(
-    `<section class="hal isi-h ${o.sampul ? 'bersampul' : ''}"><header class="hal-a"><button class="tb" data-balik aria-label="Kembali">${ikon('kiri')}</button><b class="hal-j"></b><div class="hal-k">${o.lain ? `<button class="tb" data-lain aria-label="Pilihan">${ikon('titik')}</button>` : ''}</div></header><div class="wadah"></div></section>`,
+    `<section class="hal isi-h ${o.sampul ? 'bersampul' : ''} ${o.kelas || ''}"><header class="hal-a"><button class="tb" data-balik aria-label="Kembali">${ikon('kiri')}</button><b class="hal-j"></b><div class="hal-k">${o.lain ? `<button class="tb" data-lain aria-label="Pilihan">${ikon('titik')}</button>` : ''}</div></header><div class="wadah"></div></section>`,
   )
   const h = buat('<div class="hal-s"><div class="sp"></div><div class="sp-t"><h1></h1><p></p><div class="sp-a"></div></div></div>')
   const sp = $('.sp', h)
@@ -530,6 +544,7 @@ export function halamanIsi(o) {
       isi: o.isi,
       atas: h,
       album: o.album,
+      tambahan: o.tambahan,
       kosong: `<div>${kawung()}<h2>${esc(o.kosong?.[0] || 'Belum ada foto')}</h2><p>${esc(o.kosong?.[1] || 'Foto yang cocok akan muncul di sini.')}</p></div>`,
       padat: () => Math.max(2, S.padat),
       simpanPadat: () => {},
@@ -548,9 +563,10 @@ export function halamanIsi(o) {
       : L.length
         ? `${isi1(L)} · ${T.blnPendek(L.at(-1).ts) === T.blnPendek(L[0].ts) ? T.blnPendek(L[0].ts) : `${T.blnPendek(L.at(-1).ts)} sampai ${T.blnPendek(L[0].ts)}`}`
         : 'Kosong'
-    if (o.sampul && f !== sm) {
-      sm = f
-      sp.innerHTML = f ? `<img src="${kecil(f)}" alt="">` : ''
+    const url = f && (o.gambar?.() || kecil(f))
+    if (o.sampul && url !== sm) {
+      sm = url
+      sp.innerHTML = f ? `<img src="${url}" alt="">` : ''
     }
     sp.classList.toggle('kosong', !f)
     const A = (o.ak?.(L) || []).concat(
@@ -566,6 +582,7 @@ export function halamanIsi(o) {
   }
   isi()
   const lp = [saat('foto', isi), saat('album', isi), saat('album', () => g.segar())]
+  if (o.segarSaat) lp.push(saat(o.segarSaat, () => (isi(), g.segar())))
   e.addEventListener('click', v => {
     const b = v.target.closest('[data-lain]')
     if (!b) return
@@ -576,6 +593,7 @@ export function halamanIsi(o) {
     el: e,
     grid: g,
     album: o.album,
+    tambahan: o.tambahan,
     kunci: v => g.kunci(v),
     sampulEl: o.sampul ? sp : null,
     tutup: () => {
@@ -620,6 +638,10 @@ export const Halaman = {
         ak: L => (L.length ? [{ n: 'Buka di peta', ik: 'tempat', fn: () => Nav.ke('peta', L[0]) }] : []),
       })
     )
+  },
+  orang: id => {
+    const o = halamanOrang(id)
+    return o && halamanIsi(o)
   },
   hari: k => {
     const isi = () => linimasa().filter(f => f.hr >= k.dari && f.hr <= k.sampai)
@@ -768,15 +790,18 @@ function halamanCari(awal) {
   const aw = $('.awal-c', e)
   const hs = $('.hasil', e)
   const hp = $('[data-hps]', e)
-  const J = { tempat: 'tempat', tahun: 'kalender', bulan: 'kalender', jenis: 'video', album: 'album', folder: 'folder' }
+  const J = { orang: 'orang', tempat: 'tempat', tahun: 'kalender', bulan: 'kalender', jenis: 'video', album: 'album', folder: 'folder' }
   let chip = awal ? [awal] : []
   let g
   let H = []
+  let salahSatu = false
   const isiAwal = () => {
     const A = daftarTempat()
     const th = linimasa()[0]?.th
     // Contohnya diambil dari isi galeri sendiri, jadi selalu ada hasilnya.
+    const O = orangTampil().filter(o => o.n)
     const contoh = [
+      O[0] && (th ? `${O[0].n} ${th}` : O[0].n),
       A[0] && th && `${A[0].n} ${th}`,
       videoSaja()[0] && `video ${videoSaja()[0].th}`,
       A[1]?.n,
@@ -791,11 +816,17 @@ function halamanCari(awal) {
             .map(t => `<button data-c="tempat" data-k="${esc(t.n)}">${gbr(wakil(t.L))}<span>${esc(t.n)}</span></button>`)
             .join('')}</div>`
         : ''
+    }${
+      O.length
+        ? `<h2>Orang</h2><div class="hal-l">${O.slice(0, 12)
+            .map(o => `<button data-c="orang" data-k="${esc(o.uid)}"><img src="${potret(o)}" alt="" loading="lazy" draggable="false"><span>${esc(o.n)}</span></button>`)
+            .join('')}</div>`
+        : ''
     }${tahun.length ? `<h2>Tahun</h2><div class="hal-l">${tahun.map(([t, L]) => `<button data-c="tahun" data-k="${t}">${gbr(wakil(L))}<span>${t}</span></button>`).join('')}</div>` : ''}`
   }
   const cari = () => {
     tk.innerHTML = chip.map((c, i) => `<button class="chip on" data-x="${i}" aria-label="Hapus ${esc(c.n)}">${ikon(J[c.j])}${esc(c.n)}${ikon('tutup')}</button>`).join('')
-    inp.placeholder = chip.length ? 'Tambah saringan' : 'Tempat, tahun, bulan, nama album, atau nama file'
+    inp.placeholder = chip.length ? 'Tambah saringan' : 'Orang, tempat, tahun, bulan, album, atau nama file'
     const t = inp.value.trim()
     const ada = chip.length || t
     hp.hidden = !ada
@@ -806,7 +837,8 @@ function halamanCari(awal) {
     us.hidden = !u.length
     if (!ada) return
     const r = urai(t)
-    H = saring([...chip, ...r.dapat], r.sisa)
+    H = saring([...chip, ...r.dapat], r.sisa, salahSatu)
+    const berdua = [...chip, ...r.dapat].filter(c => c.j === 'orang').length > 1
     if (r.sisa) muatNama().then(() => (namaSudah ? 0 : ((namaSudah = true), cari())))
     if (!g) {
       g = new Grid(
@@ -824,7 +856,7 @@ function halamanCari(awal) {
       g.segar({ geser: 1 })
     }
     $('.hs-k', hs).innerHTML =
-      `<b>${H.length ? isi1(H) : ''}</b>${H.length > 1 ? `<button class="tl" data-jadi>${ikon('album')}<span>Jadikan album</span></button>` : ''}`
+      `<b>${H.length ? isi1(H) : ''}</b>${berdua ? `<button class="tl ${salahSatu ? 'on' : ''}" data-satu aria-pressed="${salahSatu}">${ikon('orang')}<span>${salahSatu ? 'Cukup salah satu' : 'Bersama-sama'}</span></button>` : ''}${H.length > 1 ? `<button class="tl" data-jadi>${ikon('album')}<span>Jadikan album</span></button>` : ''}`
   }
   let namaSudah = false
   const pasang = (j, k) => {
@@ -861,7 +893,7 @@ function halamanCari(awal) {
     return [...chip, ...r.dapat].map(c => c.n).concat(r.sisa ? [cap(r.sisa)] : [])
   }
   e.addEventListener('click', v => {
-    const b = v.target.closest('[data-c],[data-q],[data-x],[data-hps],[data-jadi]')
+    const b = v.target.closest('[data-c],[data-q],[data-x],[data-hps],[data-jadi],[data-satu]')
     if (!b) return
     const d = b.dataset
     if (d.c) {
@@ -887,6 +919,10 @@ function halamanCari(awal) {
       cari()
       inp.focus()
     }
+    if ('satu' in d) {
+      salahSatu = !salahSatu
+      cari()
+    }
     if ('jadi' in d) jadikanAlbum(judul().join(', ').slice(0, 60), H)
   })
   isiAwal()
@@ -895,9 +931,10 @@ function halamanCari(awal) {
     saat('foto', () => {
       isiAwal()
       const r = urai(inp.value)
-      if (chip.length || inp.value) H = saring([...chip, ...r.dapat], r.sisa)
+      if (chip.length || inp.value) H = saring([...chip, ...r.dapat], r.sisa, salahSatu)
       g?.segar()
     }),
+    saat('orang', isiAwal),
   ]
   return {
     el: e,
@@ -987,6 +1024,7 @@ function halamanAtur() {
     'Pengaturan',
     `<div class="kolom"><section class="kartu"><h2>Folder foto</h2><p class="ket">Potretku membaca foto di folder ini dan semua folder di dalamnya. File aslinya tidak pernah dipindah atau diubah.</p><div class="at-s brs-l"></div><div class="kt-t"><button class="tl" data-a="tambah">${ikon('tambah')}<span>Tambah folder</span></button><button class="tl" data-a="pindai">${ikon('ulang')}<span>Pindai ulang</span></button></div></section>
     <div class="at-nas"></div>
+    <div class="at-wajah"></div>
     <section class="kartu"><h2>Tampilan</h2>${pilihan(
       'at-tema',
       'Tema',
@@ -1037,6 +1075,8 @@ function halamanAtur() {
   )
   const nas = kartuNas()
   $('.at-nas', e).replaceWith(nas.el)
+  const wj = kartuWajah()
+  $('.at-wajah', e).replaceWith(wj.el)
   $('.at-baru', e).replaceWith(kartuPembaruan())
   const sb = () => {
     $('.at-s', e).innerHTML = D.sumber
@@ -1056,7 +1096,7 @@ function halamanAtur() {
   }
   sb()
   fo()
-  const lp = [saat('sumber', sb), saat('foto', fo), nas.tutup]
+  const lp = [saat('sumber', sb), saat('foto', fo), nas.tutup, wj.tutup]
   e.addEventListener('change', v => {
     const { name: n, value: x, id: i, checked: y } = v.target
     const k = { 'at-tema': 'tema', 'at-aks': 'aksen', 'at-bentuk': 'bentuk', 'at-celah': 'celah', 'at-gerak': 'gerak' }[n]
@@ -1091,7 +1131,7 @@ function halamanAtur() {
 export function pintasan() {
   const c = D.sistem === 'macos' ? '⌘' : 'Ctrl'
   const P = [
-    ['1 sampai 3', 'Foto, Tempat, Album'],
+    ['1 sampai 4', 'Foto, Tempat, Orang, Album'],
     ['/', 'Cari'],
     ['Panah', 'Pindah antar foto'],
     ['Enter', 'Buka foto'],
@@ -1102,6 +1142,7 @@ export function pintasan() {
     ['B', 'Tambah ke album'],
     ['E', 'Edit'],
     ['I', 'Info foto'],
+    ['W', 'Nama orang di foto'],
     ['S', 'Simpan salinan'],
     ['Delete', 'Buang ke Sampah'],
     [`${c} + A`, 'Pilih semua'],

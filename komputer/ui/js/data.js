@@ -9,6 +9,12 @@ export const D = {
   tempat: new Map(),
   album: [],
   kenangan: [],
+  orang: [],
+  /** Pasangan nomor orang yang mungkin sama. */
+  tanya: [],
+  /** Orang yang sudah digabung, dan yang mewakilinya. */
+  ganti: {},
+  orangVersi: 0,
   sumber: [],
   nas: null,
   versi: 0,
@@ -32,7 +38,7 @@ const dengar = {}
 export const saat = (k, f) => ((dengar[k] ||= new Set()).add(f), () => dengar[k].delete(f))
 let cache = {}
 export function lapor(k, x) {
-  if (k === 'foto' || k === 'album') cache = {}
+  if (k === 'foto' || k === 'album' || k === 'orang') cache = {}
   dengar[k]?.forEach(f => f(x))
 }
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -157,6 +163,18 @@ async function muatSekali() {
   lapor('sumber')
 }
 
+let sedangOrang = null
+/** Orang dimuat terpisah, karena berubah jauh lebih sering daripada fotonya selama wajah masih dicari. */
+export const muatOrang = () => (sedangOrang ||= muatOrangSekali().finally(() => (sedangOrang = null)))
+async function muatOrangSekali() {
+  const k = await panggil('orang')
+  k.orang.forEach(o => (o.s = new Set(o.ids)))
+  Object.assign(D, { orang: k.orang, tanya: k.tanya, ganti: k.ganti, orangVersi: k.versi })
+  lapor('orang')
+  // Isi album pintar bisa bergantung pada orangnya.
+  if (D.album.some(a => a.aturan?.orang?.length)) lapor('album')
+}
+
 let namaSiap = null
 /** Nama file dan keterangan dimuat terpisah, karena hanya pencarian dan cerita yang memerlukannya. */
 export const muatNama = () =>
@@ -195,6 +213,10 @@ export const sampulAlbum = a => {
   return L.find(f => f.id === a.s) || L[0]
 }
 export const isiFolder = i => ingat('fo' + i, () => terbuka().filter(f => f.fo === i))
+const dariUid = u => D.orang.find(o => o.uid === (D.ganti[u] || u))
+export const isiOrang = o => ingat('or' + o.id, () => terbuka().filter(f => o.s?.has(f.id) && !D.folder[f.fo]?.sembunyi))
+export const namaOrang = o => o.n || 'Belum bernama'
+export const potret = o => `potret/${o.foto}/${o.k.map(v => Math.round(v * 4096)).join('_')}`
 /** Folder yang ada isinya, yang fotonya paling baru lebih dulu. */
 export const daftarFolder = () =>
   ingat('df', () => {
@@ -371,7 +393,8 @@ const JENIS = [
 export const namaJenis = k => JENIS.find(j => j[0] === k)?.[1] || k
 export const kamus = () =>
   ingat('km', () => {
-    const K = []
+    // Nama orang didahulukan, karena sebagian nama juga nama kota.
+    const K = D.orang.filter(o => o.n && !o.sembunyi).map(o => ({ j: 'orang', k: o.uid, n: o.n }))
     const lihat = new Set()
     for (const t of daftarTempat())
       for (const n of [t.n, t.d, t.g])
@@ -431,13 +454,16 @@ const cocokTempat = (f, L) => {
   const t = D.tempat.get(f.tp)
   return !!t && L.some(k => k === t.n || k === t.d || k === t.g)
 }
+/** Semua orangnya harus ada di foto itu, atau cukup salah satu. */
+const cocokOrang = (f, L, salahSatu) => L[salahSatu ? 'some' : 'every'](u => dariUid(u)?.s.has(f.id))
 /** Sama dengan `SmartRule` di inti: satu yang cocok cukup di dalam kelompok, tapi semua jenis harus cocok. */
 export const cocokAturan = (f, a) =>
-  (a.tempat.length || a.tahun.length || a.jenis.length) > 0 &&
+  (a.tempat.length || a.tahun.length || a.jenis.length || a.orang?.length) > 0 &&
+  (!a.orang?.length || cocokOrang(f, a.orang, a.salah_satu)) &&
   (!a.tempat.length || cocokTempat(f, a.tempat)) &&
   (!a.tahun.length || a.tahun.includes(f.th)) &&
   a.jenis.every(j => cocokJenis(f, j))
-export function saring(chip, teks) {
+export function saring(chip, teks, salahSatu) {
   const q = {}
   chip.forEach(c => (q[c.j] ||= []).push(c.k))
   const kata = norm(teks || '')
@@ -445,6 +471,7 @@ export function saring(chip, teks) {
     .filter(Boolean)
   const al = (q.album || []).map(id => new Set(isiAlbum(D.album.find(a => a.id === id) || { id: 0, ids: [] }).map(f => f.id)))
   return linimasa().filter(f => {
+    if (q.orang && !cocokOrang(f, q.orang, salahSatu)) return false
     if (q.tempat && !cocokTempat(f, q.tempat)) return false
     if (q.tahun && !q.tahun.includes(f.th)) return false
     if (q.bulan && !q.bulan.includes(f.bl % 12)) return false

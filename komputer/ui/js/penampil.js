@@ -6,6 +6,7 @@ import { $, buat, Lapis, lebar, pesan, diLuar } from './ui.js'
 import { ikon, ikonIsi, kawung } from './ikon.js'
 import { Aksi } from './aksi.js'
 import { petaKecil } from './peta.js'
+import { KotakWajah, wajahDi } from './orang.js'
 
 const SELA = 28
 export class Penampil {
@@ -28,6 +29,8 @@ export class Penampil {
       saat('foto', () => this._segar()),
       saat('album', () => this._isi()),
       saat('lembar', () => this._pita(1)),
+      saat('orang', () => this.info && this._isiInfo()),
+      () => this.wj?.hancur(),
     ]
     this.ro = new ResizeObserver(() => this._ukur())
     this.ro.observe(e)
@@ -209,6 +212,8 @@ export class Penampil {
       k = Math.max(sx, sy)
     s.bk.style.transform = `translate3d(${r.x}px,${r.y}px,0) scale(${sx},${sy})`
     s.gb.style.transform = Math.abs(sx - sy) < 1e-4 ? '' : `scale(${k / sx},${k / sy})`
+    // Nama di kotak wajah tetap seukuran walau fotonya diperbesar.
+    if (this.wj) s.bk.style.setProperty('--z', 1 / k)
     s.bk.style.borderRadius = rad ? `${rad / sx}px / ${rad / sy}px` : ''
   }
   _kini() {
@@ -652,6 +657,7 @@ export class Penampil {
             f: () => this._tombol('fav'),
             F: () => this._tombol('fav'),
             i: () => this.bukaInfo(!this.info),
+            w: () => this._tombol('wajah'),
             Delete: () => this._tombol('buang'),
             Backspace: () => this._tombol('buang'),
             e: () => this._tombol('edit'),
@@ -810,7 +816,17 @@ export class Penampil {
     $('.p-nav.kiri', this.e).disabled = !this.L[this.i - 1]
     $('.p-nav.kanan', this.e).disabled = !this.L[this.i + 1]
   }
+  /** Kotak wajah mengikuti foto yang sedang dibuka. */
+  _wajah() {
+    const s = this.sl0
+    const f = this.wajah && !this.f?.v && !this.f?.sph ? this.f : null
+    if (this.wj?.f === f && this.wj?.e.isConnected) return
+    this.wj?.hancur()
+    this.wj = f && s ? new KotakWajah(f, s.gb, { lihat: id => (this.tutup(), this.o.pergi('orang', id)) }) : null
+    this._atur()
+  }
   _isiTombol() {
+    this._wajah()
     const f = this.f,
       l = lebar(),
       b = (a, ik, n, on) =>
@@ -822,6 +838,7 @@ export class Penampil {
             b('fav', 'hati', 'Favorit', f.fav),
             b('bagi', 'bagi', 'Simpan salinan'),
             ...(f.v ? [] : [b('edit', 'edit', 'Edit')]),
+            ...(f.v ? [] : [b('wajah', 'wajah', 'Nama orang', !!this.wajah)]),
             b('info', 'info', 'Info', this.info),
             b('buang', 'buang', 'Buang'),
           ]
@@ -829,7 +846,7 @@ export class Penampil {
       ...(f.gerak ? [b('gerak', 'gerak', 'Putar gerakannya')] : []),
       ...(sampah ? [] : [`<button class="tb" data-a="lain" aria-label="Pilihan lain" title="Pilihan lain">${ikon('titik')}</button>`]),
     ]
-    const s = JSON.stringify([f.id, f.fav, l, this.info, !!sampah])
+    const s = JSON.stringify([f.id, f.fav, l, this.info, !!sampah, !!this.wajah])
     if (s === this._st) return
     this._st = s
     $('.p-tb', this.e).innerHTML = (l ? u.join('') : '') + lain.join('')
@@ -860,6 +877,21 @@ export class Penampil {
       bagi: () => Aksi.bagikan(L),
       edit: () => !f.v && this.o.edit(f, this),
       info: () => this.bukaInfo(!this.info),
+      wajah: () => {
+        if (f.v) return
+        this.wajah = !this.wajah
+        this._isiTombol()
+      },
+      tandai: () => {
+        this.wajah = true
+        this._isiTombol()
+        this.wj?.tandai()
+      },
+      'ke-orang': () => {
+        const id = +b.dataset.k
+        this.tutup()
+        this.o.pergi('orang', id)
+      },
       buang: () => (f.sph ? Aksi.tuntas(L) : Aksi.buang(L)),
       pulih: () => Aksi.pulih(L),
       tuntas: () => Aksi.tuntas(L),
@@ -876,7 +908,11 @@ export class Penampil {
       },
       lain: () => {
         const r = b.getBoundingClientRect()
-        Aksi.menuFoto(r.right - 10, r.bottom + 6, L, { edit: x => this.o.edit(x, this), putar: () => this.o.putar(this.L, this.i) })
+        Aksi.menuFoto(r.right - 10, r.bottom + 6, L, {
+          edit: x => this.o.edit(x, this),
+          putar: () => this.o.putar(this.L, this.i),
+          tambahan: f.v ? [] : [{ n: 'Tandai wajah', ik: 'wajah', fn: () => this._tombol('tandai') }],
+        })
       },
       'ubah-tgl': () => Aksi.tanggal(L),
       'ubah-lok': () => Aksi.lokasi(L),
@@ -910,6 +946,16 @@ export class Penampil {
         },
         () => {},
       )
+    if (!f.v && f._wv !== D.orangVersi) {
+      f._wv = D.orangVersi
+      wajahDi(f).then(
+        L => {
+          f._w = L.filter(x => x.n)
+          if (this.f === f && this.info) this._isiInfo()
+        },
+        () => {},
+      )
+    }
     const alat = [r.f && `f/${String(+r.f.toFixed(1)).replace('.', ',')}`, r.s, r.mm && `${Math.round(r.mm)} mm`, r.iso && `ISO ${r.iso}`]
     w.innerHTML = `<label class="info-ket"><span class="sr">Keterangan</span><textarea id="info-ket" rows="1" maxlength="500" placeholder="Tulis keterangan">${esc(f.c || '')}</textarea></label>
       <button class="info-b" data-a="ubah-tgl">${ikon('kalender')}<span><b>${esc(T.penuh(f.ts))}</b><small>Pukul ${T.jam(f.ts)}</small></span>${ikon('edit', 'kcl')}</button>
@@ -919,6 +965,7 @@ export class Penampil {
           ? `<div class="info-b">${ikon('nas')}<span><b>${esc(D.nas?.nama || 'NAS')}</b><small class="patah">${esc(r.di_nas)}</small></span></div>`
           : `<button class="info-b" data-a="folder" title="Tunjukkan filenya">${ikon('folder')}<span><b>${esc(D.folder[f.fo]?.n || '')}</b><small class="patah">${esc(r.jalur || '')}${r.ada === false ? '<br>Disk atau foldernya sedang tidak tersambung' : ''}</small></span>${ikon('kanan', 'kcl')}</button>${r.di_nas ? `<div class="info-b">${ikon('nas')}<span><b>Juga ada di ${esc(D.nas?.nama || 'NAS')}</b><small class="patah">${esc(r.di_nas)}</small></span></div>` : ''}`
       }
+      ${f._w?.length ? `<section><h3>Orang</h3><div class="chip-l">${f._w.map(x => `<button class="chip" data-a="ke-orang" data-k="${x.o}">${ikon('orang')}${esc(x.n)}</button>`).join('')}</div></section>` : ''}
       <section><h3>Tempat</h3>${f.lat != null ? `<button class="info-peta" data-a="peta" aria-label="Buka di peta"><canvas></canvas><i></i></button>` : ''}<button class="info-b rapat" data-a="ubah-lok">${ikon('tempat')}<span><b>${esc(namaTempat(f) || 'Belum ada lokasi')}</b><small>${f.tp ? esc(namaTempatPanjang(D.tempat.get(f.tp))) : f.lat != null ? 'Titik di peta' : 'Klik untuk memilih tempat'}</small></span>${ikon('edit', 'kcl')}</button></section>
       ${al.length ? `<section><h3>Ada di album</h3><div class="chip-l">${al.map(a => `<button class="chip" data-a="ke-album" data-k="${a.id}">${esc(a.n)}</button>`).join('')}</div></section>` : ''}`
     w.scrollTop = s

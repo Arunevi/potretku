@@ -9,6 +9,7 @@ import { Aksi, petak } from './aksi.js'
 import { Penampil } from './penampil.js'
 import { editor } from './editor.js'
 import { cerita } from './cerita.js'
+import { layarOrang } from './orang.js'
 import { layarFoto, layarTempat, layarAlbum, Halaman, pintasan } from './layar.js'
 import { pantau, sambut, statusMesin, tambahFolder } from './sumber.js'
 import { bannerPembaruan } from './pembaruan.js'
@@ -16,6 +17,7 @@ import { bannerPembaruan } from './pembaruan.js'
 const TAB = [
   ['foto', 'foto', 'Foto', layarFoto],
   ['tempat', 'tempat', 'Tempat', layarTempat],
+  ['orang', 'orang', 'Orang', layarOrang],
   ['album', 'album', 'Album', layarAlbum],
 ]
 const SAMPING = [
@@ -106,7 +108,7 @@ export const Nav = {
       Nav.tab('tempat', 1)
       return layar.tempat.ke(k)
     }
-    if (j === 'foto' || (j === 'tempat' && !k)) return Nav.tab(j)
+    if (j === 'foto' || ((j === 'tempat' || j === 'orang') && !k)) return Nav.tab(j)
     const s = tumpuk.at(-1)
     if (s && s.kunciH === kunciHal(j, k)) return
     const h = Halaman[j]?.(k)
@@ -280,6 +282,7 @@ export function menuFoto(e, f, g, x = {}) {
     edit: bukaEditor,
     putar: f => cerita(g.L, { judul: 'Putar otomatis', mulai: g.L.indexOf(f) }),
     album: x.album,
+    tambahan: x.tambahan?.(L),
   })
 }
 export const seretFoto = (e, L, k) => {
@@ -366,7 +369,7 @@ function bilahPilih() {
     if (!L.length) return
     if (a === 'lain') {
       const r = b.getBoundingClientRect()
-      return Aksi.menuFoto(r.right, r.top - 6, L, { edit: bukaEditor, album: Nav.kini.album })
+      return Aksi.menuFoto(r.right, r.top - 6, L, { edit: bukaEditor, album: Nav.kini.album, tambahan: Nav.kini.tambahan?.(L) })
     }
     if (a === 'fav') {
       Aksi.favorit(L)
@@ -494,7 +497,8 @@ function kunci(e) {
     '?': pintasan,
     1: () => Nav.tab('foto'),
     2: () => Nav.tab('tempat'),
-    3: () => Nav.tab('album'),
+    3: () => Nav.tab('orang'),
+    4: () => Nav.tab('album'),
     t: () => Nav.kini === layar.foto && layar.foto.lompat(),
     '+': () => g?.ubahPadat(g.padat + 1),
     '=': () => g?.ubahPadat(g.padat + 1),

@@ -4099,3 +4099,152 @@ input[type="range"]::-moz-range-thumb {
 .nas-r small {
   color: var(--tinta2);
 }
+
+/* Orang */
+.or-st {
+  color: var(--tinta2);
+  font-size: 13px;
+  margin-left: auto;
+}
+.or-g {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 22px 14px;
+}
+.or-g.redup {
+  opacity: 0.6;
+}
+.or {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+}
+.or b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.or b .ik {
+  width: 14px;
+  height: 14px;
+  color: var(--aksen);
+}
+.or small {
+  color: var(--tinta2);
+  font-size: 12.5px;
+}
+.or-p {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--dasar3);
+  color: var(--tinta2);
+}
+.or .or-p {
+  transition: transform 0.35s var(--pegas);
+}
+.or:hover .or-p {
+  transform: scale(1.04);
+}
+.or-p img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.brs .or-p {
+  width: 48px;
+  height: 48px;
+}
+.or-p.besar {
+  width: 132px;
+  height: 132px;
+}
+.or-t {
+  max-width: 460px;
+  margin-bottom: 26px;
+}
+.or-dua {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  margin: 6px 0 18px;
+}
+.or-dua button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.or-dua b {
+  margin-top: 8px;
+}
+.or-dua small {
+  color: var(--tinta2);
+}
+.or-t .kt-t {
+  justify-content: flex-end;
+}
+.or-s {
+  margin-top: 12px;
+}
+.orang-h .hal-s .sp {
+  border-radius: 50%;
+  aspect-ratio: 1;
+  width: 132px;
+  height: 132px;
+}
+.wj-l {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.wj-l.gambar {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+.wj {
+  position: absolute;
+  pointer-events: auto;
+  border: calc(2px * var(--z, 1)) solid rgba(255, 255, 255, 0.92);
+  border-radius: 14%;
+  box-shadow: 0 0 0 calc(1px * var(--z, 1)) rgba(0, 0, 0, 0.35);
+}
+.wj.baru {
+  border-style: dashed;
+}
+.wj-l.gambar .wj {
+  pointer-events: none;
+}
+.wj > span {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  display: flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(14, 12, 16, 0.78);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translateX(-50%) scale(var(--z, 1)) translateY(8px);
+  transform-origin: 50% 0;
+}
+.wj > span .ik {
+  width: 16px;
+  height: 16px;
+}

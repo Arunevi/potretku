@@ -49,7 +49,7 @@ echo 0 > "$net"
 python3 alat/jaringan_uji.py 8470 8471 "$net" & jaringan=$!
 python3 alat/buat_foto_uji.py "$d/foto" "$jumlah"
 # Isi besar yang acak, supaya kirimannya cukup lama untuk diganggu.
-head -c 90000000 /dev/urandom > "$d/foto/Camera/VID_20270101_080000.mp4"
+head -c 180000000 /dev/urandom > "$d/foto/Camera/VID_20270101_080000.mp4"
 # Satu foto sudah ada di folder lama NAS. Yang ini tidak boleh dikirim lagi.
 lama=$(find "$d/foto/Camera" -name '*.jpg' | sort | sed -n 5p)
 cp "$lama" "$d/lama/Foto lama/dari dulu.jpg"
@@ -102,6 +102,7 @@ sleep 3
 adb shell cmd jobscheduler get-job-state $app 4
 di=$(cat "$net.byte")
 sleep 6
+echo "Terkirim: $di lalu $(cat "$net.byte") byte"
 cek "tetap mengirim di latar belakang" ya "$([ "$(cat "$net.byte")" -gt "$((di + 1000000))" ] && echo ya)"
 adb shell cmd statusbar expand-notifications; shot sync-05-notifikasi 1.5; adb shell cmd statusbar collapse
 echo 0 > "$net"
