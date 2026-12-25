@@ -31,8 +31,8 @@
   /** Letak tengah satu petak foto di layar komputer, dan nama filenya. */
   const letak = async () => {
     const [x, y, skala] = await api('uji_letak')
-    const e = document.querySelector('.g-isi .k .kg')
-    const r = e.getBoundingClientRect()
+    // Yang kedua dari atas foto 12 MP. Yang pertama file rusak berukuran 15 byte.
+    const r = [...document.querySelectorAll('.g-isi .k .kg')].map(e => e.getBoundingClientRect()).sort((a, b) => a.y - b.y || a.x - b.x)[1]
     return { x: x + (r.x + r.width / 2) * skala, y: y + (r.y + r.height / 2) * skala, skala }
   }
   const langkah = async (nama, f) => {
