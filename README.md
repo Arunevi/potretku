@@ -26,6 +26,7 @@ Tahap berikutnya adalah sinkron ke NAS, aplikasi komputer, dan pengenalan wajah.
 | Folder | Isi |
 |---|---|
 | `core/` | Inti Rust: indeks SQLite, tanggal, tempat, kumpulan peta, dan pencarian. Dipakai bersama oleh HP, komputer, dan NAS. |
+| `sync/` | Bahasa bersama antara HP, komputer, dan NAS. Aturannya di [`docs/aturan-nas.md`](docs/aturan-nas.md). |
 | `android/ui/` | Semua layar, ditulis dengan Compose tanpa kode khusus Android. |
 | `android/app/` | Bagian yang bicara dengan Android: izin, MediaStore, gambar kecil, dan video. |
 | `android/pratinjau/` | Menggambar layar `ui` di komputer tanpa Android SDK. |
