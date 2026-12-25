@@ -130,7 +130,10 @@ pub fn pasang(p: &Arc<Pusat>) -> Hasil<()> {
     };
     let p = p.clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = ganti(&p, r).await {
+        let q = p.clone();
+        // Dijalankan terpisah, supaya kesalahan apa pun tetap sampai ke layar dan bukan berhenti tanpa kabar.
+        let h = tauri::async_runtime::spawn(async move { ganti(&q, r).await }).await;
+        if let Err(e) = h.unwrap_or_else(|e| Err(Galat(format!("Pemasangannya terhenti: {e}")))) {
             p.baru.gagal(e);
         }
     });

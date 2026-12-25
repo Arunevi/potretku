@@ -259,6 +259,10 @@ fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
 }
 
 fn main() {
+    // Dipakai pengunduh versi baru. Tanpa ini, tidak ada yang memilihkan pustaka enkripsinya.
+    #[allow(deprecated)]
+    let ring = rustls::crypto::ring::default_provider();
+    _ = ring.install_default();
     let b = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(j) = app.get_webview_window("utama") {

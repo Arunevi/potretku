@@ -1,7 +1,6 @@
 //! Mengirim foto HP ke NAS. Antreannya ada di indeks foto, bahasanya di `docs/aturan-nas.md`.
 
 use std::fs::File;
-use std::io::{Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -487,6 +486,7 @@ impl From<Fault> for Halt {
 
 #[cfg(unix)]
 fn open(host: &dyn SyncHost, i: &Item) -> Option<File> {
+    use std::io::{Seek, SeekFrom};
     use std::os::fd::FromRawFd;
     let fd = host.open(i.media_id, i.video);
     // Aman: fd-nya sudah dilepas pemiliknya, jadi hanya ditutup di sini.

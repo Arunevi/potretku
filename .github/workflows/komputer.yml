@@ -15,13 +15,9 @@ defaults:
     shell: bash
 
 jobs:
-  mesin:
-    name: Mesin (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, windows-2025]
-    runs-on: ${{ matrix.os }}
+  nas:
+    name: Mesin dan NAS
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/cache@v4
@@ -29,11 +25,20 @@ jobs:
           path: |
             ~/.cargo/registry
             komputer/target
-          key: komputer-mesin-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}
+          key: komputer-nas-${{ hashFiles('komputer/Cargo.lock') }}
       - working-directory: komputer
         run: cargo test --locked -p potretku-gambar -p potretku-mesin
-      - working-directory: komputer
-        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - name: Kunci pembaruan
+        env:
+          KEYSTORE: ${{ secrets.POTRETKU_KEYSTORE_BASE64 }}
+          POTRETKU_KEY_PASSWORD: ${{ secrets.POTRETKU_KEY_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "Kunci tidak tersedia di sini, dilewati."; exit 0; }
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/kunci.p12"
+          kunci=$(POTRETKU_KEYSTORE="$RUNNER_TEMP/kunci.p12" python3 alat/tanda_komputer.py kunci)
+          rm "$RUNNER_TEMP/kunci.p12"
+          echo "Kunci publik: $kunci"
+          [ "$kunci" = "$(jq -r .plugins.updater.pubkey komputer/aplikasi/tauri.conf.json)" ] || { echo "Kunci di tauri.conf.json tidak cocok, jadi versi berikutnya akan ditolak." >&2; exit 1; }
 
   aplikasi:
     name: Aplikasi (${{ matrix.os }})
@@ -54,6 +59,11 @@ jobs:
           key: komputer-apl-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}-${{ github.sha }}
           restore-keys: komputer-apl-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}-
       - run: python3 -m pip install --quiet --break-system-packages pillow || python -m pip install --quiet pillow
+      - name: Uji mesinnya
+        working-directory: komputer
+        run: |
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo test --locked -p potretku-gambar -p potretku-mesin
       - name: Bangun
         working-directory: komputer/aplikasi
         run: |

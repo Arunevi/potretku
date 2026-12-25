@@ -3284,6 +3284,7 @@ dependencies = [
  "drag",
  "include_dir",
  "potretku-mesin",
+ "rustls",
  "semver",
  "serde",
  "serde_json",

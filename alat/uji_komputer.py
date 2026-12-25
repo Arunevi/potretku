@@ -5,8 +5,11 @@ Pakai: uji_komputer.py <aplikasi> <hasil> [berkas pembaruan] [versi pembaruan]
 Aplikasinya harus dibangun dengan fitur `uji`.
 """
 
+import atexit
+import base64
 import functools
 import http.server
+import io
 import json
 import os
 import pathlib
@@ -21,7 +24,7 @@ import time
 ALAT = pathlib.Path(__file__).resolve().parent
 MAC, WIN = platform.system() == "Darwin", platform.system() == "Windows"
 PY = sys.executable
-JUMLAH = 600
+JUMLAH = int(os.environ.get("JUMLAH", 600))
 
 
 def potret(ke):
@@ -80,6 +83,24 @@ def jalankan(apl, uji, lingkungan, gambar, awal, batas):
     sys.exit(f"{awal}: tidak ada laporan dalam {batas} detik")
 
 
+def lembar(folder):
+    """Semua gambar layar menjadi satu gambar kecil di log, karena log selalu bisa dibuka."""
+    from PIL import Image
+
+    g = [(f.stem, Image.open(f).convert("RGB")) for f in sorted(folder.glob("*.png"))]
+    for _, i in g:
+        i.thumbnail((900, 700))
+    if g:
+        w, t = max(i.width for _, i in g), max(i.height for _, i in g)
+        s = Image.new("RGB", (w * 2, t * ((len(g) + 1) // 2)))
+        for n, (_, i) in enumerate(g):
+            s.paste(i, (n % 2 * w, n // 2 * t))
+        b = io.BytesIO()
+        s.save(b, "JPEG", quality=60)
+        print("\n== Gambar:", ", ".join(n for n, _ in g))
+        print("LEMBAR", base64.b64encode(b.getvalue()).decode())
+
+
 def periksa(nama, h):
     print(f"\n== {nama}: versi {h.get('versi')} di {h.get('sistem')}")
     for k, v in h["langkah"].items():
@@ -92,6 +113,8 @@ def periksa(nama, h):
 def main():
     apl, keluar = sys.argv[1], pathlib.Path(sys.argv[2]).resolve()
     keluar.mkdir(parents=True, exist_ok=True)
+    atexit.register(lambda: [print(f"\n== {f.name}\n" + f.read_text(errors="replace")[-3000:]) for f in keluar.glob("*.log")])
+    atexit.register(lembar, keluar)
     kerja = pathlib.Path(tempfile.mkdtemp()).resolve()
     foto, data = kerja / "Foto Uji", kerja / "data"
     foto.mkdir()
