@@ -61,7 +61,7 @@ object SyncJobs {
     }
 
     fun disarm(c: Context) {
-        for (id in listOf(NEW, NEW_TOO, PATROL, SOON)) c.jobs().cancel(id)
+        for (id in listOf(NEW, NEW_TOO, PATROL)) c.jobs().cancel(id)
     }
 
     fun stop(c: Context) {

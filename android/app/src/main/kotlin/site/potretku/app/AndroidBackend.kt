@@ -144,7 +144,7 @@ class AndroidBackend(private val context: Context) : Backend {
 
     // --- Pemindaian ---
 
-    private suspend fun rescan() = scanning.withLock {
+    private suspend fun rescan(): Unit = scanning.withLock {
         if (access.value == Access.None) return@withLock
         val start = System.nanoTime()
         val news = io { runCatching { scanner.scan(::changed) }.onFailure { Log.w(TAG, "Pemindaian gagal", it) }.getOrDefault(false) }

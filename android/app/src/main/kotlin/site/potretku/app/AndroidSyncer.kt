@@ -137,7 +137,8 @@ class AndroidSyncer(
         plugged = (context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
         scope.launch {
             refresh()
-            // Baru diketahui apakah HP ini sudah dipasangkan.
+            // Baru diketahui apakah HP ini sudah dipasangkan. Pekerjaan latar bisa hilang, misalnya setelah aplikasinya dihentikan paksa.
+            arm()
             kick()
         }
     }
@@ -181,6 +182,7 @@ class AndroidSyncer(
     private suspend fun loop() {
         var wait = 10_000L
         var misses = 0
+        val before = state.safe
         while (again) {
             again = false
             refresh()
@@ -225,7 +227,7 @@ class AndroidSyncer(
         }
         checking = false
         refresh()
-        changed()
+        if (state.safe != before) changed()
     }
 
     /** Membaca lagi jumlah antrean dari indeks. */
@@ -403,6 +405,8 @@ class AndroidSyncer(
     override fun unpair() {
         paused = true
         halted = true
+        wake.trySend(Unit)
+        SyncJobs.stop(context)
         scope.launch {
             job?.join()
             io { library.syncUnpair() }
