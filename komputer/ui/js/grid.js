@@ -1,5 +1,5 @@
 // Grid foto: tata letak rapi per hari, hanya menggambar yang terlihat, dan morf halus antar kerapatan.
-import { D, S, T, saat, esc, kecil, besar, latar, potongan, diLembar, lamaVideo, urlVideo, urlGerak, namaTempat, angka } from './data.js'
+import { D, S, T, saat, esc, kecil, besar, diNas, latar, potongan, diLembar, lamaVideo, urlVideo, urlGerak, namaTempat, angka } from './data.js'
 import { pegas, jepit, campur, halus, gerakkan, tanpaGerak } from './gerak.js'
 import { ikon, ikonIsi } from './ikon.js'
 import { Pilih } from './pilih.js'
@@ -172,6 +172,16 @@ export class Grid {
         if ('bentuk' in x || 'celah' in x) this.segar({ geser: 1 })
       }),
       Pilih.saat(() => this._pilih()),
+      // Gambar yang gagal karena NAS terputus dicoba lagi begitu tersambung.
+      saat('nas', () => {
+        if (!D.nas?.ada) return
+        for (const e of this.el.values())
+          if (e._gagal && e._gagal === e._f) {
+            e._gagal = null
+            e._img?.remove()
+            this._gbr(e)
+          }
+      }),
     ]
     this.ro = new ResizeObserver(() => this._ukur())
     this.ro.observe(wadah)
@@ -361,7 +371,7 @@ export class Grid {
     m.onload = () => {
       m.classList.add('ada')
       // Ubin yang lebih besar dari gambar kecilnya menyusul dengan foto aslinya, setelah gulirannya berhenti di situ.
-      if (!f.v && !f.gif && Math.min(e._w, e._h) * Math.min(devicePixelRatio, 2) > 560)
+      if (!f.v && !f.gif && !diNas(f) && Math.min(e._w, e._h) * Math.min(devicePixelRatio, 2) > 560)
         setTimeout(() => {
           if (e._img !== m || this.ngebut) return
           const b = new Image()
@@ -373,6 +383,7 @@ export class Grid {
         }, 350)
       m.onload = null
     }
+    m.onerror = () => (e._gagal = f)
     m.src = kecil(f)
     if (m.complete) m.classList.add('ada', 'langsung')
     e._img = m

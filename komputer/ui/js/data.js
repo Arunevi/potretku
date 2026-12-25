@@ -260,6 +260,9 @@ export const lamaVideo = s => {
 }
 
 // ---- gambar
+export const folderNas = f => !!f?.jalur?.startsWith('nas:/')
+/** Fotonya ada di NAS, jadi isi aslinya baru diambil saat dibutuhkan. */
+export const diNas = f => folderNas(D.folder[f.fo])
 export const kecil = f => 'kecil/' + f.id
 export const besar = f => (f.v ? 'kecil/' : 'besar/') + f.id
 export const urlVideo = f => 'file/' + f.id

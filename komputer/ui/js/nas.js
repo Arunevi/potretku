@@ -6,8 +6,6 @@ import { ikon } from './ikon.js'
 import { gerakkan } from './gerak.js'
 
 const maaf = e => pesan(e.message, { ik: 'info', lama: 6000 })
-export const folderNas = f => !!f?.jalur?.startsWith('nas:/')
-export const diNas = f => folderNas(D.folder[f.fo])
 /** `nas:/new/2026/12/` menjadi `NAS, 2026/12`. */
 export const jalurNas = j =>
   [

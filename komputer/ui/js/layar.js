@@ -36,6 +36,7 @@ import {
   muat,
   muatNama,
   ubah,
+  folderNas,
 } from './data.js'
 import { panggil } from './api.js'
 import { $, $$, buat, lebar, app, lembar, menu, pesan, tanya, saklar, pilihan, gulirTeks, tunda } from './ui.js'
@@ -49,7 +50,7 @@ import { cerita } from './cerita.js'
 import { Nav, bukaFoto, seretFoto, menuFoto, terapTema } from './app.js'
 import { tambahFolder } from './sumber.js'
 import { kartuPembaruan } from './pembaruan.js'
-import { kartuNas, folderNas, jalurNas } from './nas.js'
+import { kartuNas, jalurNas } from './nas.js'
 
 const n1 = n => angka(n) + ' foto'
 const isi1 = L => jml(L.length ? L : { length: 0 })

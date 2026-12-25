@@ -193,6 +193,25 @@ impl SisiNas {
         self.akun().map(|a| a.1).ok_or_else(|| Galat("NAS belum disambungkan.".into()))
     }
 
+    /// Selama NAS diketahui tidak terjangkau, permintaan langsung ditolak. Tanpa ini, setiap petak menunggu
+    /// belasan detik dan ikut menahan foto yang ada di komputer ini.
+    fn siap(&self) -> Hasil<Arc<Nas>> {
+        let nas = self.nas()?;
+        if kunci(&self.kabar).galat.is_some() {
+            self.bangunkan(Duration::from_secs(5));
+            return Err(terjemah(Fault::Offline(String::new())));
+        }
+        Ok(nas)
+    }
+
+    /// Menerjemahkan galat, dan mengingatnya kalau NAS-nya memang tidak terjangkau.
+    fn putus(&self, f: Fault) -> Galat {
+        if matches!(f, Fault::Offline(_) | Fault::Unpaired) {
+            self.catat_kabar(Err(&f));
+        }
+        terjemah(f)
+    }
+
     fn simpan_akun(&self, a: &Akun) -> Hasil<()> {
         let p = self.folder.join("nas.json");
         let b = p.with_extension("baru");
@@ -336,11 +355,11 @@ impl SisiNas {
     }
 
     fn unduh(&self, f: &NasPhoto, tuju: &Path) -> Hasil<()> {
-        let nas = self.nas()?;
+        let nas = self.siap()?;
         fs::create_dir_all(tuju.parent().unwrap())?;
         let sementara = tuju.with_file_name(".unduhan");
         let hasil = (|| {
-            let mut isi = nas.open_file(&f.sha256, 0).map_err(terjemah)?;
+            let mut isi = nas.open_file(&f.sha256, 0).map_err(|f| self.putus(f))?;
             let mut o = File::create(&sementara)?;
             let mut h = Penghitung::default();
             let mut b = vec![0; 256 << 10];
@@ -389,16 +408,16 @@ impl SisiNas {
     /// Isi file mulai dari `awal`, langsung dari NAS tanpa disimpan.
     pub fn alirkan(&self, l: &Located, awal: u64) -> Hasil<impl Read + Send + use<>> {
         let f = self.foto(l.media_id)?;
-        self.nas()?.open_file(&f.sha256, awal).map_err(terjemah)
+        self.siap()?.open_file(&f.sha256, awal).map_err(|f| self.putus(f))
     }
 
     /// Gambar kecil dan ukuran aslinya. `None` kalau filenya memang tidak bisa dibuka.
     pub fn kecil(&self, l: &Located) -> Hasil<Option<(Gambar, (u32, u32))>> {
-        let (f, nas) = (self.foto(l.media_id)?, self.nas()?);
+        let (f, nas) = (self.foto(l.media_id)?, self.siap()?);
         let asli = |g: &Gambar| f.width.zip(f.height).filter(|u| u.0 > 0 && u.1 > 0).unwrap_or((g.lebar, g.tinggi));
         for u in ["medium", "small"] {
             if f.thumbs.iter().any(|t| t == u)
-                && let Some(b) = nas.thumb(&f.sha256, u).map_err(terjemah)?
+                && let Some(b) = nas.thumb(&f.sha256, u).map_err(|f| self.putus(f))?
                 && let Ok(g) = Gambar::dari_isi(&b)
             {
                 let g = g.batasi(KECIL)?;
@@ -416,7 +435,7 @@ impl SisiNas {
         let Ok(Ok(t)) = buka else { return Ok(None) };
         // Perangkat lain tidak perlu mengunduh file aslinya lagi. Gagal mengirim tidak menghalangi apa pun.
         let kirim = || -> Hasil<()> {
-            nas.put_thumb(&f.sha256, "medium", &t.gambar.jpeg(82)?).map_err(terjemah)?;
+            nas.put_thumb(&f.sha256, "medium", &t.gambar.jpeg(82)?).map_err(|f| self.putus(f))?;
             nas.put_thumb(&f.sha256, "small", &t.gambar.batasi(Batas { pendek: 512, panjang: 512 })?.jpeg(80)?).map_err(terjemah)
         };
         _ = kirim();
@@ -464,17 +483,19 @@ impl Mesin {
                     }
                 }
                 let mulai = Instant::now();
+                // Selama terputus, dicoba lebih sering supaya cepat tersambung lagi.
+                let jeda = m.upgrade().filter(|m| kunci(&m.nas.kabar).galat.is_some()).map_or(JEDA, |_| JEDA / 5);
                 loop {
                     // Ditunggu sebentar-sebentar, supaya mesinnya bisa dilepas saat aplikasi ditutup.
                     let Some(m) = m.upgrade() else { return };
                     let g = kunci(&m.nas.bangun.0);
-                    let batas = g.unwrap_or(mulai + JEDA).min(mulai + JEDA);
+                    let batas = g.unwrap_or(mulai + jeda).min(mulai + jeda);
                     let sisa = batas.saturating_duration_since(Instant::now()).min(Duration::from_secs(2));
                     let (mut g, _) = m.nas.bangun.1.wait_timeout(g, sisa).unwrap_or_else(|e| e.into_inner());
                     if m.berhenti.load(Relaxed) {
                         return;
                     }
-                    if g.unwrap_or(mulai + JEDA).min(mulai + JEDA) <= Instant::now() {
+                    if g.unwrap_or(mulai + jeda).min(mulai + jeda) <= Instant::now() {
                         *g = None;
                         break;
                     }
@@ -526,6 +547,10 @@ impl Mesin {
         let di_sini: HashSet<&str> = sama.values().map(|s| s.as_str()).collect();
 
         let _satu = kunci(&self.nas.susun);
+        if self.nas.akun().is_none() {
+            // Dilepas selagi menunggu.
+            return Ok(());
+        }
         let tercatat: HashMap<i64, Located> = self.indeks.located_under(AWALAN)?.into_iter().map(|l| (l.media_id, l)).collect();
         let tampil: Vec<&Baris> = semua.iter().filter(|b| !di_sini.contains(&*b.sha)).collect();
         let media: HashSet<i64> = tampil.iter().map(|b| b.media).collect();
@@ -637,21 +662,18 @@ impl Mesin {
         kurang.retain(|l| akun.siapkan && (l.size <= VIDEO_PALING as i64 || !l.mime.starts_with("video/")) || siap.contains(&l.media_id));
         self.keadaan.gambar_semua.store(kurang.len(), Relaxed);
         let antre = Mutex::new(kurang.into_iter());
-        let gagal = AtomicUsize::new(0);
         std::thread::scope(|s| {
             for _ in 0..6 {
                 s.spawn(|| {
                     loop {
                         let berubah = self.nas.akun().is_none_or(|a| a.0.siapkan != akun.siapkan);
-                        if self.berhenti.load(Relaxed) || berubah || gagal.load(Relaxed) >= 12 {
+                        if self.berhenti.load(Relaxed) || berubah {
                             return;
                         }
                         let Some(l) = kunci(&antre).next() else { return };
-                        // Banyak yang gagal beruntun biasanya berarti NAS-nya tidak terjangkau.
-                        if self.kecil(&l).is_ok() || self.nas.tersimpan(&l).is_some() {
-                            gagal.store(0, Relaxed);
-                        } else if self.nas.nas().is_ok_and(|n| n.hello().is_err()) {
-                            gagal.fetch_add(1, Relaxed);
+                        // Dilanjutkan sendiri setelah NAS-nya terjangkau lagi.
+                        if self.kecil(&l).is_err() && self.nas.siap().is_err() {
+                            return;
                         }
                         self.keadaan.gambar_selesai.fetch_add(1, Relaxed);
                     }

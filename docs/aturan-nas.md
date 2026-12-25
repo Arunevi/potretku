@@ -105,7 +105,7 @@ File disimpan di `<tujuan>/<tahun>/<bulan>/<nama asli>` menurut `taken`. Susunan
 | `GET /v1/changes?after=<seq>&limit=<n>` | | `ChangePage` |
 | `POST /v1/changes` | `{"changes": [ChangeIn]}`, paling banyak 1.000 | `{"next": <seq>}` |
 
-Setiap catatan punya jenis (`kind`), kunci (`key`), nilai (`value`, JSON apa saja, `null` berarti dihapus), dan waktu (`at`). NAS menyimpan nilai terakhir untuk setiap pasangan `kind` dan `key`. **Yang `at`-nya paling baru berlaku**, dan kalau sama persis, yang datang belakangan. `at` di masa depan dipotong ke jam NAS.
+HP dan komputer menyamakannya lewat [`core/src/share.rs`](../core/src/share.rs). Setiap catatan punya jenis (`kind`), kunci (`key`), nilai (`value`, JSON apa saja, `null` berarti dihapus), dan waktu (`at`). NAS menyimpan nilai terakhir untuk setiap pasangan `kind` dan `key`. **Yang `at`-nya paling baru berlaku**, dan kalau sama persis, yang datang belakangan. `at` di masa depan dipotong ke jam NAS.
 
 NAS tidak memeriksa arti nilainya. Jenis yang sudah disepakati:
 

@@ -1,5 +1,5 @@
 // Kerangka aplikasi: navigasi, tema, bilah pilihan, dan papan ketik.
-import { D, S, muat, saat, lapor, esc, angka, sampulAlbum, aturSetelan } from './data.js'
+import { D, diNas, S, muat, saat, lapor, esc, angka, sampulAlbum, aturSetelan } from './data.js'
 import { panggil } from './api.js'
 import { $, $$, buat, app, Lapis, pesan, mulaiSeret, urungkan } from './ui.js'
 import { pegas, gerakkan, mode, tanpaGerak, tunggu } from './gerak.js'
@@ -10,7 +10,6 @@ import { Penampil } from './penampil.js'
 import { editor } from './editor.js'
 import { cerita } from './cerita.js'
 import { layarFoto, layarTempat, layarAlbum, Halaman, pintasan } from './layar.js'
-import { diNas } from './nas.js'
 import { pantau, sambut, statusMesin, tambahFolder } from './sumber.js'
 import { bannerPembaruan } from './pembaruan.js'
 
