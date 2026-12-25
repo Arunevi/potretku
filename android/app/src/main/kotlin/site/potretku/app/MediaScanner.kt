@@ -29,25 +29,34 @@ class MediaScanner(private val context: Context, private val library: PhotoIndex
         var changed = 0
         if (since != generation) {
             val where = if (since < 0) onlyMedia else "$onlyMedia AND ${MediaColumns.GENERATION_MODIFIED} > $since"
-            query(COLUMNS, where, "${MediaColumns.DATE_MODIFIED} DESC")?.use { c ->
-                val read = Reader(c)
-                val batch = ArrayList<MediaItem>(BATCH)
-                while (c.moveToNext()) {
-                    batch += read.item()
-                    if (batch.size == BATCH) {
-                        changed += library.upsert(batch).toInt()
-                        batch.clear()
-                        if (changed > 0) onBatch()
-                    }
-                }
-                changed += library.upsert(batch).toInt()
-            } ?: return changed > 0
+            changed += take(where, onBatch) ?: return false
         }
         val ids = query(arrayOf(MediaColumns._ID), onlyMedia, null)?.use { c -> LongArray(c.count) { c.moveToNext(); c.getLong(0) } } ?: return changed > 0
+        // Foto lama bisa muncul lagi tanpa dianggap berubah oleh Android, misalnya setelah izin yang tadinya
+        // sebagian dibuka penuh dari Pengaturan HP.
+        for (some in library.unknown(ids.asList()).chunked(500)) {
+            changed += take("$onlyMedia AND ${MediaColumns._ID} IN (${some.joinToString()})", onBatch) ?: return changed > 0
+        }
         changed += library.retain(ids.asList()).toInt()
         library.setSetting("media.versi", version)
         library.setSetting("media.generasi", generation.toString())
         return changed > 0
+    }
+
+    /** Menyalin semua yang cocok. Mengembalikan jumlah yang berubah, atau null kalau Android tidak menjawab. */
+    private fun take(where: String, onBatch: () -> Unit): Int? = query(COLUMNS, where, "${MediaColumns.DATE_MODIFIED} DESC")?.use { c ->
+        var changed = 0
+        val read = Reader(c)
+        val batch = ArrayList<MediaItem>(BATCH)
+        while (c.moveToNext()) {
+            batch += read.item()
+            if (batch.size == BATCH) {
+                changed += library.upsert(batch).toInt()
+                batch.clear()
+                if (changed > 0) onBatch()
+            }
+        }
+        changed + library.upsert(batch).toInt()
     }
 
     /** Isi galeri berbeda setelah izin berubah, jadi pemindaian berikutnya harus dari awal. */

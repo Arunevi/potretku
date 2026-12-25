@@ -190,6 +190,7 @@ for p in READ_MEDIA_IMAGES READ_MEDIA_VIDEO; do adb shell pm grant $app android.
 adb shell am force-stop $app
 adb shell am start -W -n $app/.MainActivity --ez sync true >/dev/null
 ada "semua aman lagi setelah izinnya penuh" "Semua foto aman di NAS" 90
+ada "semua foto di HP tercatat lagi, bukan hanya tulisannya" "$(di_hp | wc -l)\"" 40
 cek "tidak ada yang dikirim ulang" "$sebelum" "$(banyak)"
 
 echo "== foto yang hanya ada di NAS"
@@ -211,11 +212,11 @@ read -r W H < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' 
 sleep 12
 shot sync-12-linimasa 1
 # Petaknya digambar tanpa tulisan, jadi dicoba dari atas sampai foto yang dimaksud terbuka.
-for y in 30 35 40 45 50 25 55; do
+for y in 45 40 50 35 55; do
   adb shell input tap $((W / 10)) $((H * y / 100)); sleep 1.5
   [ -n "$(letak "Foto, .*1 Februari 2027")" ] && break
   adb shell input keyevent BACK; sleep 1
-  [ -n "$(letak "Album\"")" ] || buka
+  [ -n "$(letak "Album\"")" ] || { buka; sleep 4; }
 done
 ada "foto lama di NAS tampil dan terbuka di HP" "Foto, .*1 Februari 2027" 5
 sleep 4

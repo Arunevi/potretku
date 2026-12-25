@@ -413,6 +413,14 @@ impl PhotoIndex {
         self.forget(media_ids, "media_id NOT IN (SELECT media FROM nas_photo)")
     }
 
+    /// Nomor yang belum ada di indeks, untuk foto yang muncul lagi tanpa dianggap berubah oleh Android.
+    pub fn unknown(&self, media_ids: Vec<i64>) -> Result<Vec<i64>> {
+        let c = lock(&self.reader);
+        let known: std::collections::HashSet<i64> =
+            c.prepare_cached("SELECT media_id FROM photo WHERE media_id IS NOT NULL")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(media_ids.into_iter().filter(|m| !known.contains(m)).collect())
+    }
+
     /// Foto yang isi filenya belum dibaca, terbaru lebih dulu.
     pub fn pending_meta(&self, limit: u32) -> Result<Vec<PendingMeta>> {
         let c = lock(&self.reader);
