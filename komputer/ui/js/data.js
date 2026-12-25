@@ -213,7 +213,7 @@ export const sampulAlbum = a => {
   return L.find(f => f.id === a.s) || L[0]
 }
 export const isiFolder = i => ingat('fo' + i, () => terbuka().filter(f => f.fo === i))
-const dariUid = u => D.orang.find(o => o.uid === (D.ganti[u] || u))
+export const dariUid = u => D.orang.find(o => o.uid === (D.ganti[u] || u))
 export const isiOrang = o => ingat('or' + o.id, () => terbuka().filter(f => o.s?.has(f.id) && !D.folder[f.fo]?.sembunyi))
 export const namaOrang = o => o.n || 'Belum bernama'
 export const potret = o => `potret/${o.foto}/${o.k.map(v => Math.round(v * 4096)).join('_')}`

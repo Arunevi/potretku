@@ -1,5 +1,5 @@
 // Orang: daftar wajah yang dikenali, halaman tiap orang, dan wajah di dalam foto.
-import { D, saat, esc, angka, norm, isiOrang, namaOrang, potret, ubah, muatOrang, lapor } from './data.js'
+import { D, saat, esc, angka, norm, dariUid, isiOrang, namaOrang, potret, ubah, muatOrang, lapor } from './data.js'
 import { panggil } from './api.js'
 import { $, buat, lembar, menu, pesan, tanya, saklar } from './ui.js'
 import { gerakkan } from './gerak.js'
@@ -205,7 +205,8 @@ export function layarOrang() {
 /** Isi untuk halaman satu orang, dipakai `halamanIsi`. */
 export function halamanOrang(id) {
   const awal = cariId(id)
-  const o = () => cariId(id) || awal
+  // Kalau orangnya digabung, halamannya berlanjut ke yang mewakilinya.
+  const o = () => cariId(id) || dariUid(awal.uid) || awal
   return (
     awal && {
       judul: () => namaOrang(o()),

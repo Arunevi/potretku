@@ -3,7 +3,7 @@ name: Komputer
 on:
   push:
     branches: ["dev/**", main]
-    paths: ["komputer/**", "core/**", "sync/**", "nas/**", "alat/*komputer*", "alat/uji_layar.js", "alat/buat_daftar_versi.py", ".github/workflows/komputer.yml"]
+    paths: ["komputer/**", "core/**", "sync/**", "nas/**", "alat/*komputer*", "alat/uji_layar.js", "alat/uji_orang.mjs", "alat/buat_daftar_versi.py", ".github/workflows/komputer.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,6 +39,32 @@ jobs:
           rm "$RUNNER_TEMP/kunci.p12"
           echo "Kunci publik: $kunci"
           [ "$kunci" = "$(jq -r .plugins.updater.pubkey komputer/aplikasi/tauri.conf.json)" ] || { echo "Kunci di tauri.conf.json tidak cocok, jadi versi berikutnya akan ditolak." >&2; exit 1; }
+
+  orang:
+    name: Layar Orang
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            komputer/target
+          key: komputer-orang-${{ hashFiles('komputer/Cargo.lock') }}
+      - run: python3 -m pip install --quiet --break-system-packages pillow
+      - working-directory: komputer
+        run: cargo build --locked --release -p potretku-mesin --example layar
+      - name: Pakai
+        run: |
+          mkdir -p "$RUNNER_TEMP/foto/Latar"
+          python3 alat/buat_foto_wajah.py "$RUNNER_TEMP/foto/Wajah"
+          python3 alat/buat_foto_uji.py "$RUNNER_TEMP/foto/Latar" 40
+          komputer/target/release/examples/layar "$RUNNER_TEMP/data" komputer/ui "$RUNNER_TEMP/foto" > "$RUNNER_TEMP/alamat" &
+          for _ in $(seq 50); do [ -s "$RUNNER_TEMP/alamat" ] && break; sleep 0.2; done
+          node alat/uji_orang.mjs "$(head -1 "$RUNNER_TEMP/alamat")" hasil
+      - name: Lembar gambar
+        if: always()
+        run: python3 alat/lembar_gambar.py hasil 2 lebar
 
   mesin:
     name: Mesin (${{ matrix.os }})
