@@ -72,5 +72,5 @@ fn gambar(g: &CGImage, w: u32, h: u32) -> Hasil<Gambar> {
         CGContext::set_interpolation_quality(Some(&k), CGInterpolationQuality::High);
         CGContext::draw_image(Some(&k), CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(f64::from(w), f64::from(h))), Some(g));
     }
-    Ok(Gambar { lebar: w, tinggi: h, rgb: rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect() })
+    Ok(Gambar { lebar: w, tinggi: h, rgb: rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect() })
 }

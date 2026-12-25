@@ -914,7 +914,11 @@ export class Penampil {
     w.innerHTML = `<label class="info-ket"><span class="sr">Keterangan</span><textarea id="info-ket" rows="1" maxlength="500" placeholder="Tulis keterangan">${esc(f.c || '')}</textarea></label>
       <button class="info-b" data-a="ubah-tgl">${ikon('kalender')}<span><b>${esc(T.penuh(f.ts))}</b><small>Pukul ${T.jam(f.ts)}</small></span>${ikon('edit', 'kcl')}</button>
       <div class="info-b">${ikon(f.v ? 'video' : r.kamera ? 'kamera' : 'layar')}<span><b class="patah">${esc(r.nama || '')}</b><small>${[f.w > 4 && `${f.w} × ${f.h}`, f.v && lamaVideo(f.lama), r.besar && ukuran(r.besar)].filter(Boolean).join(' · ')}${r.kamera ? `<br>${esc(r.kamera)}` : ''}${alat.some(Boolean) ? `<br>${alat.filter(Boolean).join(' · ')}` : ''}</small></span></div>
-      <button class="info-b" data-a="folder" title="Tunjukkan filenya">${ikon('folder')}<span><b>${esc(D.folder[f.fo]?.n || '')}</b><small class="patah">${esc(r.jalur || '')}${r.ada === false ? '<br>Disk atau foldernya sedang tidak tersambung' : ''}</small></span>${ikon('kanan', 'kcl')}</button>
+      ${
+        r.nas
+          ? `<div class="info-b">${ikon('nas')}<span><b>${esc(D.nas?.nama || 'NAS')}</b><small class="patah">${esc(r.di_nas)}</small></span></div>`
+          : `<button class="info-b" data-a="folder" title="Tunjukkan filenya">${ikon('folder')}<span><b>${esc(D.folder[f.fo]?.n || '')}</b><small class="patah">${esc(r.jalur || '')}${r.ada === false ? '<br>Disk atau foldernya sedang tidak tersambung' : ''}</small></span>${ikon('kanan', 'kcl')}</button>${r.di_nas ? `<div class="info-b">${ikon('nas')}<span><b>Juga ada di ${esc(D.nas?.nama || 'NAS')}</b><small class="patah">${esc(r.di_nas)}</small></span></div>` : ''}`
+      }
       <section><h3>Tempat</h3>${f.lat != null ? `<button class="info-peta" data-a="peta" aria-label="Buka di peta"><canvas></canvas><i></i></button>` : ''}<button class="info-b rapat" data-a="ubah-lok">${ikon('tempat')}<span><b>${esc(namaTempat(f) || 'Belum ada lokasi')}</b><small>${f.tp ? esc(namaTempatPanjang(D.tempat.get(f.tp))) : f.lat != null ? 'Titik di peta' : 'Klik untuk memilih tempat'}</small></span>${ikon('edit', 'kcl')}</button></section>
       ${al.length ? `<section><h3>Ada di album</h3><div class="chip-l">${al.map(a => `<button class="chip" data-a="ke-album" data-k="${a.id}">${esc(a.n)}</button>`).join('')}</div></section>` : ''}`
     w.scrollTop = s

@@ -10,6 +10,7 @@ export const D = {
   album: [],
   kenangan: [],
   sumber: [],
+  nas: null,
   versi: 0,
   keadaan: null,
   bentuk: 0,
@@ -139,6 +140,7 @@ async function muatSekali() {
   D.kenangan = K.kenangan
   D.isiLembar = K.lembar
   D.sumber = K.sumber
+  D.nas = K.nas
   if (!D.versi && K.setelan) Object.assign(S, K.setelan)
   D.versi = K.versi
   const al = JSON.stringify(K.album)

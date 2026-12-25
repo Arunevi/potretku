@@ -49,6 +49,7 @@ import { cerita } from './cerita.js'
 import { Nav, bukaFoto, seretFoto, menuFoto, terapTema } from './app.js'
 import { tambahFolder } from './sumber.js'
 import { kartuPembaruan } from './pembaruan.js'
+import { kartuNas, folderNas, jalurNas } from './nas.js'
 
 const n1 = n => angka(n) + ' foto'
 const isi1 = L => jml(L.length ? L : { length: 0 })
@@ -315,7 +316,7 @@ export function layarAlbum() {
     const fo = daftarFolder()
     w.innerHTML = `<div class="kt-l">${kt('favorit', 'hati', 'Favorit', favorit().length)}${kt('video', 'video', 'Video', videoSaja().length)}${kt('tangkapan', 'layar', 'Tangkapan layar', tangkapan().length)}${kt('arsip', 'arsip', 'Arsip', arsip().length)}${kt('terkunci', 'kunci', 'Terkunci', terkunci().length)}${kt('sampah', 'buang', 'Sampah', sampah().length)}</div>
       <h2>Buatanmu</h2><div class="al-g">${D.album.map(kartuAlbum).join('')}<button class="al baru" data-baru><i>${ikon('tambah')}</i><b>Album baru</b><small>Pilih sendiri atau otomatis</small></button></div>
-      ${fo.length ? `<h2>Folder</h2><div class="al-g">${fo.map(f => `<button class="al" data-fo="${f.i}" title="${esc(f.jalur)}"><i>${gbr(wakil(f.L))}</i><b>${f.sembunyi ? ikon('sembunyi') : ''}<span class="elip">${esc(f.n)}</span></b><small>${isi1(f.L)}</small></button>`).join('')}</div>` : ''}`
+      ${fo.length ? `<h2>Folder</h2><div class="al-g">${fo.map(f => `<button class="al" data-fo="${f.i}" title="${esc(folderNas(f) ? jalurNas(f.jalur) : f.jalur)}"><i>${gbr(wakil(f.L))}</i><b>${f.sembunyi ? ikon('sembunyi') : ''}<span class="elip">${esc(f.n)}</span></b><small>${isi1(f.L)}</small></button>`).join('')}</div>` : ''}`
     w.scrollTop = s
   }
   let basi = false
@@ -359,7 +360,7 @@ const menuFolder = (x, y, f) =>
       ik: 'sembunyi',
       fn: () => sembunyikan(f, !f.sembunyi),
     },
-    { n: 'Buka foldernya', ik: 'folder', fn: () => panggil('tunjukkan', { jalur: f.jalur }).catch(maaf) },
+    ...(folderNas(f) ? [] : [{ n: 'Buka foldernya', ik: 'folder', fn: () => panggil('tunjukkan', { jalur: f.jalur }).catch(maaf) }]),
   ])
 function sembunyikan(f, ya) {
   ubah('folder_sembunyi', { id: f.id, ya }).then(muat, maaf)
@@ -984,6 +985,7 @@ function halamanAtur() {
   const e = kerangka(
     'Pengaturan',
     `<div class="kolom"><section class="kartu"><h2>Folder foto</h2><p class="ket">Potretku membaca foto di folder ini dan semua folder di dalamnya. File aslinya tidak pernah dipindah atau diubah.</p><div class="at-s brs-l"></div><div class="kt-t"><button class="tl" data-a="tambah">${ikon('tambah')}<span>Tambah folder</span></button><button class="tl" data-a="pindai">${ikon('ulang')}<span>Pindai ulang</span></button></div></section>
+    <div class="at-nas"></div>
     <section class="kartu"><h2>Tampilan</h2>${pilihan(
       'at-tema',
       'Tema',
@@ -1032,6 +1034,8 @@ function halamanAtur() {
     <section class="kartu"><h2>Lainnya</h2><div class="brs-l"><button class="brs" data-pergi="kembar"><i class="petak plus">${ikon('dobel')}</i><span><b>Foto mirip</b><small>Pilih yang terbaik dari jepretan beruntun</small></span>${ikon('kanan')}</button><button class="brs" data-a="pintas"><i class="petak plus">${ikon('keyboard')}</i><span><b>Pintasan keyboard</b><small>Tekan ? kapan saja untuk melihatnya</small></span>${ikon('kanan')}</button><button class="brs" data-a="kredit"><i class="petak plus">${ikon('info')}</i><span><b>Sumber data</b><small>Peta, nama tempat, dan huruf</small></span>${ikon('kanan')}</button></div></section>
     <div class="merek">${kawung()}<b>Potretku</b><small>Versi ${esc(D.aplikasi)}</small></div></div>`,
   )
+  const nas = kartuNas()
+  $('.at-nas', e).replaceWith(nas.el)
   $('.at-baru', e).replaceWith(kartuPembaruan())
   const sb = () => {
     $('.at-s', e).innerHTML = D.sumber
@@ -1046,12 +1050,12 @@ function halamanAtur() {
   const fo = () => {
     $('.at-f', e).innerHTML =
       daftarFolder()
-        .map(f => saklar('tp-' + f.id, f.n, `${isi1(f.L)} · ${f.jalur}`, !f.sembunyi))
+        .map(f => saklar('tp-' + f.id, f.n, `${isi1(f.L)} · ${folderNas(f) ? jalurNas(f.jalur) : f.jalur}`, !f.sembunyi))
         .join('') || '<p class="ket">Belum ada folder.</p>'
   }
   sb()
   fo()
-  const lp = [saat('sumber', sb), saat('foto', fo)]
+  const lp = [saat('sumber', sb), saat('foto', fo), nas.tutup]
   e.addEventListener('change', v => {
     const { name: n, value: x, id: i, checked: y } = v.target
     const k = { 'at-tema': 'tema', 'at-aks': 'aksen', 'at-bentuk': 'bentuk', 'at-celah': 'celah', 'at-gerak': 'gerak' }[n]

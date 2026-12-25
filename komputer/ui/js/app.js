@@ -10,6 +10,7 @@ import { Penampil } from './penampil.js'
 import { editor } from './editor.js'
 import { cerita } from './cerita.js'
 import { layarFoto, layarTempat, layarAlbum, Halaman, pintasan } from './layar.js'
+import { diNas } from './nas.js'
 import { pantau, sambut, statusMesin, tambahFolder } from './sumber.js'
 import { bannerPembaruan } from './pembaruan.js'
 
@@ -282,7 +283,12 @@ export function menuFoto(e, f, g, x = {}) {
     album: x.album,
   })
 }
-export const seretFoto = (e, L, k) => mulaiSeret(e, L, k, { jatuh: (id, L) => Aksi.keAlbum(id, L), keluar: L => Aksi.seretKeluar(L) })
+export const seretFoto = (e, L, k) => {
+  // File dari NAS diambil sejak mulai diseret, supaya sudah siap saat keluar dari jendela.
+  const jauh = L.filter(diNas)
+  if (jauh.length && jauh.length <= 20) panggil('nas_ambil', { ids: jauh.map(f => f.id) }).catch(() => {})
+  mulaiSeret(e, L, k, { jatuh: (id, L) => Aksi.keAlbum(id, L), keluar: L => Aksi.seretKeluar(L) })
+}
 
 // ---- bilah saat memilih
 function bilahPilih() {
@@ -571,7 +577,7 @@ async function mulai() {
   await tunggu(tanpaGerak() ? 0 : 300)
   m.classList.add('buka')
   setTimeout(() => m.remove(), 900)
-  if (!S.pandu && D.sumber.length)
+  if (!S.pandu && (D.sumber.length || D.nas))
     setTimeout(() => {
       if (pen || tumpuk.length || $('.lembar-l')) return
       pesan('Tekan ? untuk melihat semua pintasan', { ik: 'keyboard', lama: 6000 })

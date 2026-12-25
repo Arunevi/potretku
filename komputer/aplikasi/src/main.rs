@@ -65,7 +65,14 @@ impl Pusat {
     }
 
     fn seret(&self, v: &Value) -> Hasil<()> {
-        let (berkas, ids) = (self.berkas(v)?, nomor(v));
+        let ids = nomor(v);
+        if self.mesin()?.perlu_diambil(&ids)? > 0 {
+            // Seretannya tidak bisa menunggu, jadi diambil dulu dan diseret lagi sesudahnya.
+            let m = self.mesin()?;
+            std::thread::spawn(move || m.berkas(&ids));
+            return Err("Fotonya sedang diambil dari NAS. Seret lagi sebentar lagi.".into());
+        }
+        let berkas = self.berkas(v)?;
         // Tanpa gambar pun tetap bisa diseret.
         let gambar = ids.first().and_then(|id| self.mesin().ok()?.gambar_seret(*id).ok()).unwrap_or_else(|| include_bytes!("../icons/icon.png").to_vec());
         let j = self.jendela()?;

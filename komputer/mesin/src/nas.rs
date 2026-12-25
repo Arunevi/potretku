@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -622,20 +622,28 @@ impl Mesin {
         };
         kurang.retain(|l| akun.siapkan && (l.size <= VIDEO_PALING as i64 || !l.mime.starts_with("video/")) || siap.contains(&l.media_id));
         self.keadaan.gambar_semua.store(kurang.len(), Relaxed);
-        for k in kurang.chunks(4) {
-            if self.berhenti.load(Relaxed) || self.nas.akun().is_none_or(|a| a.0.siapkan != akun.siapkan) {
-                break;
+        let antre = Mutex::new(kurang.into_iter());
+        let gagal = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..6 {
+                s.spawn(|| {
+                    loop {
+                        let berubah = self.nas.akun().is_none_or(|a| a.0.siapkan != akun.siapkan);
+                        if self.berhenti.load(Relaxed) || berubah || gagal.load(Relaxed) >= 12 {
+                            return;
+                        }
+                        let Some(l) = kunci(&antre).next() else { return };
+                        // Banyak yang gagal beruntun biasanya berarti NAS-nya tidak terjangkau.
+                        if self.kecil(&l).is_ok() || self.nas.tersimpan(&l).is_some() {
+                            gagal.store(0, Relaxed);
+                        } else if self.nas.nas().is_ok_and(|n| n.hello().is_err()) {
+                            gagal.fetch_add(1, Relaxed);
+                        }
+                        self.keadaan.gambar_selesai.fetch_add(1, Relaxed);
+                    }
+                });
             }
-            let baik = std::thread::scope(|s| {
-                let h: Vec<_> = k.iter().map(|l| s.spawn(|| self.kecil(l).is_ok() || self.nas.tersimpan(l).is_some())).collect();
-                h.into_iter().map(|h| h.join().unwrap_or(false)).fold(false, |a, b| a | b)
-            });
-            self.keadaan.gambar_selesai.fetch_add(k.len(), Relaxed);
-            // Empat-empatnya gagal biasanya berarti NAS-nya tidak terjangkau.
-            if !baik && self.nas.nas()?.hello().is_err() {
-                break;
-            }
-        }
+        });
         Ok(())
     }
 

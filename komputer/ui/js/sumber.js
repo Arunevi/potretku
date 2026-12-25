@@ -4,6 +4,7 @@ import { panggil } from './api.js'
 import { $, buat, pesan } from './ui.js'
 import { ikon, kawung } from './ikon.js'
 import { gerakkan } from './gerak.js'
+import { sambungNas } from './nas.js'
 
 const maaf = e => pesan(e.message, { ik: 'info', lama: 6000 })
 const nama = a => a.split(/[\\/]/).filter(Boolean).pop() || a
@@ -24,7 +25,7 @@ export async function tambahFolder(alamat) {
 export function sambut(wadah) {
   let e = null
   const isi = async () => {
-    if (D.sumber.length) {
+    if (D.sumber.length || D.nas) {
       if (!e) return
       const x = e
       e = null
@@ -33,13 +34,14 @@ export function sambut(wadah) {
     }
     if (e) return
     e = buat(
-      `<section class="sambut"><div>${kawung()}<h1>Pilih folder fotomu</h1><p>Potretku membaca foto dan video di dalamnya, lalu menyusunnya menurut tanggal dan tempat. File aslinya tidak dipindah atau diubah.</p><div class="sb-u"></div><button class="tu" data-pilih>${ikon('folder')}<span>Pilih folder</span></button><small>Folder NAS yang sudah tersambung ke komputer ini juga bisa dipilih. Foldernya bisa ditarik langsung ke sini.</small></div></section>`,
+      `<section class="sambut"><div>${kawung()}<h1>Pilih folder fotomu</h1><p>Potretku membaca foto dan video di dalamnya, lalu menyusunnya menurut tanggal dan tempat. File aslinya tidak dipindah atau diubah.</p><div class="sb-u"></div><button class="tu" data-pilih>${ikon('folder')}<span>Pilih folder</span></button><button class="tl" data-nas>${ikon('nas')}<span>Sambungkan NAS</span></button><small>Foldernya juga bisa ditarik langsung ke sini.</small></div></section>`,
     )
     wadah.append(e)
     e.onclick = v => {
       const b = v.target.closest('[data-a]')
       if (b) tambahFolder(b.dataset.a)
       else if (v.target.closest('[data-pilih]')) tambahFolder()
+      else if (v.target.closest('[data-nas]')) sambungNas()
     }
     const U = await panggil('folder_lazim').catch(() => [])
     if (e && U.length)
@@ -70,6 +72,10 @@ export function pantau() {
       gagal = 0
       lembar = k.lembar_ke
       D.keadaan = k
+      if (JSON.stringify(k.nas) !== JSON.stringify(D.nas)) {
+        D.nas = k.nas
+        lapor('nas')
+      }
       if (k.lembar.length) lembarBerubah(k.lembar)
       if (k.versi !== D.versi && !sibuk()) await muat()
       if (k.memindai || k.gambar[1]) jeda = 700
@@ -97,15 +103,24 @@ export function statusMesin(e) {
     const [selesai, semua] = k.gambar
     const putus = D.sumber.filter(s => !s.ada).length
     const n = terbuka().length
+    const jauh = D.nas
+    const sumber = [D.sumber.length && `${D.sumber.length} folder`, jauh && jauh.nama].filter(Boolean)
     const [a, b, p, i] = k.memindai
       ? k.perlu
         ? ['Membaca foto', `${angka(k.dibaca)} dari ${angka(k.perlu)}`, k.dibaca / k.perlu, 'jalan']
         : ['Mencari foto', `${angka(k.ditemukan)} ditemukan`, 0.08, 'jalan']
-      : semua
-        ? ['Menyiapkan gambar', `${angka(selesai)} dari ${angka(semua)}`, selesai / semua, 'jalan']
-        : putus
-          ? ['Ada folder terputus', `${putus} tidak tersambung`, 1, 'henti']
-          : [`${angka(n)} foto`, D.sumber.length > 1 ? `${D.sumber.length} folder` : 'Semua sudah terbaca', 1, 'beres']
+      : jauh?.menyusun != null
+        ? ['Membaca daftar NAS', `${angka(jauh.menyusun)} foto`, 0.3, 'jalan']
+        : semua
+          ? ['Menyiapkan gambar', `${angka(selesai)} dari ${angka(semua)}`, selesai / semua, 'jalan']
+          : putus
+            ? ['Ada folder terputus', `${putus} tidak tersambung`, 1, 'henti']
+            : [
+                `${angka(n)} foto`,
+                jauh?.galat ? `${jauh.nama}: ${jauh.galat.toLowerCase()}` : sumber.length > 1 || D.sumber.length > 1 ? sumber.join(' dan ') : 'Semua sudah terbaca',
+                1,
+                jauh?.dicabut ? 'henti' : 'beres',
+              ]
     maju.style.strokeDashoffset = 100 - p * 100
     for (const x of ['jalan', 'henti', 'beres']) e.classList.toggle(x, x === i)
     if (ik !== i) {

@@ -70,7 +70,7 @@ pub fn video(path: &Path, batas: Batas) -> Hasil<Terbuka> {
         if baris == 0 {
             return Err(windows::core::Error::from_thread());
         }
-        windows::core::Result::Ok(Gambar { lebar: w as u32, tinggi: h as u32, rgb: isi.chunks_exact(4).flat_map(|t| [t[2], t[1], t[0]]).collect() })
+        windows::core::Result::Ok(Gambar { lebar: w as u32, tinggi: h as u32, rgb: isi.as_chunks::<4>().0.iter().flat_map(|t| [t[2], t[1], t[0]]).collect() })
     })()
     .map_err(|e| e.message())?;
     let (w, h) = batas.pas(g.lebar, g.tinggi);

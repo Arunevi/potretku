@@ -4054,3 +4054,48 @@ input[type="range"]::-moz-range-thumb {
 .c-ak .tu {
   margin-top: 18px;
 }
+.nas-s .isian {
+  display: block;
+  margin-bottom: 14px;
+}
+.nas-s .isian[hidden] {
+  display: none;
+}
+.nas-s [name="kode"] {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.nas-s [name="kode"]::placeholder {
+  opacity: 0.5;
+}
+.tanya .nas-g {
+  color: var(--bahaya);
+  margin: 0 0 14px;
+}
+.nas-k {
+  text-align: center;
+}
+.nas-k output {
+  display: block;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  margin: 6px 0 4px;
+  user-select: text;
+}
+.nas-k small {
+  color: var(--tinta2);
+}
+.nas-k .tombol2 {
+  margin-top: 20px;
+}
+.nas-r {
+  padding: 0 4px 6px;
+}
+.nas-r .pal {
+  margin: 8px 0;
+}
+.nas-r small {
+  color: var(--tinta2);
+}
