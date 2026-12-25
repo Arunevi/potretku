@@ -2,7 +2,7 @@
 
 Galeri foto pribadi yang cepat. Fotomu tersusun menurut tanggal dan tempat, dan semuanya diproses di HP sendiri.
 
-Yang ada sekarang adalah **Tahap 1, galeri di Android**:
+Yang ada sekarang adalah **galeri di Android**, lengkap dengan **sync ke NAS sendiri**:
 
 - Lima kerapatan dari Tahun sampai Besar, diganti dengan cubitan, dan lompat ke bulan mana pun.
 - Kilas balik dari perjalanan dan hari yang sama di tahun lalu, diputar sebagai cerita.
@@ -14,13 +14,14 @@ Yang ada sekarang adalah **Tahap 1, galeri di Android**:
 - Foto mirip, untuk memilih yang terbaik dari jepretan beruntun.
 - Cari dengan kata biasa, misalnya `video Bandung 2022`.
 - Tema terang dan gelap, lima warna, dan pilihan mengurangi gerak.
+- Sync ke NAS: foto asli tersalin utuh ke layanan kecil di NAS sendiri, lanjut dari potongan terakhir kalau terputus, dan dicek ulang dengan SHA-256. Yang ada di HP tidak pernah dihapus, dan file di NAS tidak pernah ditimpa.
 - Memperbarui diri: versi baru muncul di atas foto dan dipasang dengan sekali ketuk.
 
 Tanggal, lokasi, dan keterangan yang diubah hanya dicatat di Potretku, file fotonya tetap. Folder terkunci menyembunyikan foto di dalam Potretku saja: filenya tidak dienkripsi, jadi aplikasi galeri lain masih bisa melihatnya.
 
-Potretku memakai internet hanya untuk mengambil versi baru dari halaman Releases repo ini. Foto, lokasi, dan indeksnya tidak dikirim ke mana pun. Membuang dan menghapus foto selalu lewat konfirmasi Android.
+Potretku memakai internet untuk dua hal: mengambil versi baru dari halaman Releases repo ini, dan mengirim foto ke NAS yang dipasangkan pemiliknya sendiri. Tanpa NAS, foto dan lokasinya tidak dikirim ke mana pun. Membuang dan menghapus foto selalu lewat konfirmasi Android.
 
-Tahap berikutnya adalah sinkron ke NAS, aplikasi komputer, dan pengenalan wajah.
+Tahap berikutnya adalah aplikasi komputer dan pengenalan wajah.
 
 ## Susunan
 
@@ -43,7 +44,7 @@ cargo test --release
 cd android && ./gradlew :app:assembleRelease
 ```
 
-APK ada di `android/app/build/outputs/apk/release/`. Setiap push juga dibangun di GitHub Actions, lalu dicoba di emulator dengan 6.000 foto palsu.
+APK ada di `android/app/build/outputs/apk/release/`. Setiap push juga dibangun di GitHub Actions, lalu dicoba di emulator dengan 6.000 foto palsu dan dengan NAS tiruan yang jaringannya sengaja diganggu.
 
 ### Merilis dan memperbarui
 

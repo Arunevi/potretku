@@ -62,6 +62,7 @@ object Fmt {
     }
 
     fun size(bytes: Long): String = when {
+        bytes >= 1L shl 40 -> "%.2f TB".format(bytes / 1099511627776.0).replace('.', ',')
         bytes >= 1L shl 30 -> "%.1f GB".format(bytes / 1073741824.0).replace('.', ',')
         bytes >= 1L shl 20 -> "%.1f MB".format(bytes / 1048576.0).replace('.', ',')
         else -> "${(bytes + 1023) / 1024} KB"

@@ -128,6 +128,21 @@ app.changeTheme(ThemeChoice.Dark); repeat(40) { Thread.sleep(8); s.frames(1) }; 
         app.push(Route.Settings); s.frames(40); s.drag(200f, 700f, 200f, 100f, 6); s.frames(60); s.shot("baru-f-atur")
         s
     },
+    "sync" to {
+        val (s, app) = whole(out, images)
+        val f = app.backend.syncer as FakeSyncer
+        app.push(Route.Settings); s.frames(40); s.drag(200f, 700f, 200f, 420f, 8); s.frames(60); s.shot("sync-0-atur"); app.back(); s.frames(40)
+        app.push(Route.Sync); s.frames(50); s.shot("sync-1-pasang")
+        f.offer.value = PairOffer("https://nas.contoh.ts.net", "ABCD-2345"); s.frames(30); s.shot("sync-2-qr")
+        f.ready(); s.frames(60); s.shot("sync-3-siap")
+        f.start(); s.frames(80); s.shot("sync-4-kirim")
+        for (n in 5..8) { s.drag(200f, 760f, 200f, 200f, 12, hold = 1); s.frames(90); s.shot("sync-$n") }
+        app.back(); s.frames(40); (app.backend.revision as androidx.compose.runtime.MutableIntState).intValue++; s.frames(40); s.shot("sync-9-foto")
+        s.tap(80f, 390f); s.frames(40); s.drag(200f, 500f, 200f, 250f, 8); s.frames(40); s.drag(200f, 700f, 200f, 450f, 8); s.frames(40); s.shot("sync-a-info")
+        app.changeTheme(ThemeChoice.Dark); app.openSync(); f.view.value = f.view.value.copy(status = SyncStatus.NasAway, now = null, troubled = 3); s.frames(80); s.shot("sync-b-gelap")
+        f.view.value = f.view.value.copy(status = SyncStatus.Done, safe = 11_842, queued = 0, troubled = 0); s.frames(80); s.shot("sync-c-beres")
+        s
+    },
     "gelap" to {
         val (s, app) = whole(out, images)
         app.changeTheme(ThemeChoice.Dark); s.frames(10); s.shot("gelap-1")
