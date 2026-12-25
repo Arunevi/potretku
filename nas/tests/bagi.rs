@@ -207,7 +207,7 @@ fn album_bernama_sama_disatukan_dan_favorit_lama_tidak_hilang() {
     let b = mac.x.create_album("Keluarga".into(), 2).unwrap();
     mac.x.add_to_album(b, mac.ids("b"), 1).unwrap();
     mac.x.set_favorite(mac.ids("c"), true).unwrap();
-    hp.x.create_smart_album("Video 2024".into(), SmartRule { places: vec![], years: vec![2024], kinds: vec!["video".into()] }, 3).unwrap();
+    hp.x.create_smart_album("Video 2024".into(), SmartRule { places: vec![], years: vec![2024], kinds: vec!["video".into()], ..Default::default() }, 3).unwrap();
     hp.bagi();
     mac.bagi();
     hp.bagi();

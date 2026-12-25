@@ -29,6 +29,7 @@ interface Backend {
     /** Pembacaan lokasi foto yang sedang jalan, atau null. */
     val scan: State<Scan?>
     val version: String
+    val people: PeopleBackend
     val updater: Updater
     val syncer: Syncer
 
@@ -40,7 +41,9 @@ interface Backend {
     suspend fun folders(): List<FolderInfo>
     suspend fun albums(): List<AlbumInfo>
     suspend fun places(): List<PlaceInfo>
-    suspend fun search(query: String): SearchOutcome
+
+    /** Dengan [anyPerson], foto cukup berisi salah satu orang yang disebut. */
+    suspend fun search(query: String, anyPerson: Boolean = false): SearchOutcome
     suspend fun suggestions(): List<Suggestion>
     /** Hanya foto yang diambil dalam rentang hari ini. */
     suspend fun mapTree(from: Int = Int.MIN_VALUE, to: Int = Int.MAX_VALUE): MapTree

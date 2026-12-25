@@ -55,6 +55,7 @@ class ViewerState(
     var info by mutableFloatStateOf(0f)
         private set
     var chrome by mutableStateOf(true)
+    var faces by mutableStateOf(FaceMode.Off)
 
     /** 0 di grid, 1 di layar penuh. */
     var open by mutableFloatStateOf(0f)
@@ -370,6 +371,7 @@ class ViewerState(
     /** Tombol Kembali: info dulu, lalu zoom, lalu tutup. */
     fun back() {
         when {
+            faces == FaceMode.Draw -> faces = FaceMode.Off
             info > 0.5f -> showInfo(false)
             zoom > 1.02f -> resetZoom()
             else -> close()

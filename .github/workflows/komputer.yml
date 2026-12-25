@@ -79,7 +79,9 @@ jobs:
             ~/.cargo/registry
             komputer/target
           key: komputer-apl-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: komputer-apl-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}-
+          restore-keys: |
+            komputer-apl-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}-
+            komputer-apl-${{ matrix.os }}-
       - run: python3 -m pip install --quiet --break-system-packages pillow || python -m pip install --quiet pillow
       - name: Bangun
         working-directory: komputer/aplikasi

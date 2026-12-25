@@ -19,6 +19,7 @@ bindgen = ["uniffi/cli"]
 [dependencies]
 imagesize = "0.14"
 kamadak-exif = "0.6"
+matrixmultiply = "0.3"
 potretku-sync = { path = "../sync", features = ["client"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde_json = "1"

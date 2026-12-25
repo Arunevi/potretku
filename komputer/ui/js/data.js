@@ -433,6 +433,8 @@ const cocokTempat = (f, L) => {
 }
 /** Sama dengan `SmartRule` di inti: satu yang cocok cukup di dalam kelompok, tapi semua jenis harus cocok. */
 export const cocokAturan = (f, a) =>
+  // Wajah belum dikenali di komputer, jadi album pilihan orang belum bisa diisi di sini.
+  !a.orang?.length &&
   (a.tempat.length || a.tahun.length || a.jenis.length) > 0 &&
   (!a.tempat.length || cocokTempat(f, a.tempat)) &&
   (!a.tahun.length || a.tahun.includes(f.th)) &&

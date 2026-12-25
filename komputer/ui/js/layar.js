@@ -384,7 +384,11 @@ function menuAlbum(x, y, a) {
         ubah('album_ubah', { id: a.id, nama: n, aturan: a.aturan || undefined }).catch(maaf)
       },
     },
-    ...(a.aturan ? [{ n: 'Ubah aturan', ik: 'sulap', fn: () => albumPintar(a) }] : [{ n: 'Tambah foto', ik: 'tambah', fn: () => pilihUntuk(a) }]),
+    ...(a.aturan?.orang?.length
+      ? []
+      : a.aturan
+        ? [{ n: 'Ubah aturan', ik: 'sulap', fn: () => albumPintar(a) }]
+        : [{ n: 'Tambah foto', ik: 'tambah', fn: () => pilihUntuk(a) }]),
     ...(isiAlbum(a).length
       ? [
           { n: 'Putar album', ik: 'putar', fn: () => cerita(isiAlbum(a), { judul: a.n, sub: isi1(isiAlbum(a)) }) },
@@ -600,10 +604,16 @@ export const Halaman = {
         sampul: () => sampulAlbum(a()),
         lain: (x, y) => menuAlbum(x, y, a()),
         ak: () =>
-          a().aturan ? [{ n: 'Ubah aturan', ik: 'sulap', fn: () => albumPintar(a()) }] : [{ n: 'Tambah foto', ik: 'tambah', utama: 1, fn: () => pilihUntuk(a()) }],
-        kosong: awal.aturan
-          ? ['Belum ada yang cocok', 'Ubah aturannya supaya albumnya terisi.']
-          : ['Album ini masih kosong', 'Tekan Tambah foto, atau seret foto dari grid ke album ini di menu samping.'],
+          a().aturan?.orang?.length
+            ? []
+            : a().aturan
+              ? [{ n: 'Ubah aturan', ik: 'sulap', fn: () => albumPintar(a()) }]
+              : [{ n: 'Tambah foto', ik: 'tambah', utama: 1, fn: () => pilihUntuk(a()) }],
+        kosong: awal.aturan?.orang?.length
+          ? ['Album ini dibuat dari wajah', 'Pengenalan wajah baru ada di HP, jadi isinya belum bisa tampil di komputer.']
+          : awal.aturan
+            ? ['Belum ada yang cocok', 'Ubah aturannya supaya albumnya terisi.']
+            : ['Album ini masih kosong', 'Tekan Tambah foto, atau seret foto dari grid ke album ini di menu samping.'],
       })
     )
   },

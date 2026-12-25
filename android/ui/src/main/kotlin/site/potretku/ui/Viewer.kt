@@ -91,6 +91,7 @@ class ViewerActions(
     val caption: (Long, String) -> Unit,
     val date: (Long) -> Unit,
     val place: (Long) -> Unit,
+    val faces: FaceActions,
 )
 
 @Composable
@@ -112,6 +113,8 @@ fun Viewer(
     if (t.isEmpty) return
     val id = state.id
     LaunchedEffect(id, t, revision) { info = details(id) }
+    var faces by remember(id) { mutableStateOf<List<PhotoFace>>(emptyList()) }
+    LaunchedEffect(id, revision) { faces = actions.faces.people.faces(id) }
     LaunchedEffect(id, state.settled) {
         if (control != null && control!!.mediaId != t.mediaIds[i]) control = null
         if (state.settled && t.isVideo(i) && control == null) control = VideoControl(t.mediaIds[i], false)
@@ -183,17 +186,18 @@ fun Viewer(
             }
         }
 
-        Chrome(state, images, insets, info, places, actions, control) {
+        if (state.settled && !t.isVideo(i)) FaceLayer(state, faces, actions.faces)
+        if (state.faces != FaceMode.Draw) Chrome(state, images, insets, info, places, actions, control, faces.isEmpty()) {
             control = VideoControl(t.mediaIds[i], true)
         }
-        InfoPanel(state, info?.takeIf { it.id == id }, insets, actions, map)
+        InfoPanel(state, info?.takeIf { it.id == id }, faces, insets, actions, map)
     }
 }
 
 @Composable
 private fun Chrome(
     state: ViewerState, images: ImageSource, insets: PaddingValues, info: PhotoInfo?, places: Map<Int, String>, actions: ViewerActions,
-    control: VideoControl?, playMotion: () -> Unit,
+    control: VideoControl?, noFaces: Boolean, playMotion: () -> Unit,
 ) {
     val show by animateFloatAsState(if (state.chrome && !state.closing) 1f else 0f, motion(LocalReduceMotion.current, tween(200)))
     if (show == 0f && !state.chrome) return
@@ -227,6 +231,13 @@ private fun Chrome(
                     Spacer(Modifier.width(6.dp))
                     Label("Bergerak", type(12.5.sp, 700, Ink))
                 }
+            }
+            if (!t.isVideo(i)) {
+                val on = state.faces == FaceMode.Show
+                RoundButton(Glyph.Face, if (on) "Sembunyikan nama" else "Tampilkan nama", {
+                    state.faces = if (on) FaceMode.Off else FaceMode.Show
+                    if (!on && noFaces) actions.faces.say("Belum ada wajah di foto ini", "Tandai") { actions.faces.startDrawing(state) }
+                }, color = if (on) p.accent else Ink)
             }
             MenuButton("Lainnya", color = Ink) { at -> info?.takeIf { it.id == id }?.let { actions.menu(it, at) } }
         }
@@ -379,7 +390,7 @@ private fun Filmstrip(state: ViewerState, images: ImageSource) {
 }
 
 @Composable
-private fun InfoPanel(state: ViewerState, info: PhotoInfo?, insets: PaddingValues, actions: ViewerActions, map: suspend () -> MapData) {
+private fun InfoPanel(state: ViewerState, info: PhotoInfo?, faces: List<PhotoFace>, insets: PaddingValues, actions: ViewerActions, map: suspend () -> MapData) {
     if (state.info <= 0.001f) return
     val p = palette
     Box(Modifier.fillMaxSize().graphicsLayer { translationY = size.height * (1f - ViewerState.INFO * state.info) }) {
@@ -394,6 +405,7 @@ private fun InfoPanel(state: ViewerState, info: PhotoInfo?, insets: PaddingValue
             }
             if (info != null) {
                 Caption(info, actions.caption)
+                if (!info.video) FaceRow(info.id, faces, actions.faces) { actions.faces.startDrawing(state) }
                 ListRow(Fmt.fullDate(info.taken), glyph = Glyph.Calendar, sub = "Pukul ${Fmt.clock(info.taken)}", onClick = { actions.date(info.id) }) { Label("Ubah", type(13.sp, 700, p.accent)) }
                 val mp = info.width.toLong() * info.height / 1_000_000.0
                 val shape = if (info.width > 0) "${info.width} × ${info.height}" else null
