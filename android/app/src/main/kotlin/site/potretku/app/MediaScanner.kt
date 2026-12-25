@@ -13,6 +13,7 @@ import java.time.Instant
 import java.time.ZoneId
 import site.potretku.core.PhotoIndex
 import site.potretku.core.MediaItem
+import site.potretku.ui.Access
 
 /** Menyalin daftar foto dari Android ke indeks. File fotonya sendiri tidak disentuh. */
 class MediaScanner(private val context: Context, private val library: PhotoIndex) {
@@ -25,7 +26,11 @@ class MediaScanner(private val context: Context, private val library: PhotoIndex
         val version = MediaStore.getVersion(context)
         // Dibaca sebelum memindai, supaya perubahan di tengah pemindaian tidak terlewat.
         val generation = MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val since = if (library.setting("media.versi") == version) library.setting("media.generasi")?.toLongOrNull() ?: -1L else -1L
+        // Izin bisa berubah saat Potretku mati, dan foto yang baru boleh dilihat tidak tercatat sebagai perubahan oleh Android.
+        // Dengan izin sebagian, foto yang dipilih pun bisa berganti kapan saja, jadi selalu dibaca dari awal.
+        val access = Permissions.access(context)
+        val same = access == Access.Full && library.setting("media.izin") == access.name && library.setting("media.versi") == version
+        val since = if (same) library.setting("media.generasi")?.toLongOrNull() ?: -1L else -1L
         var changed = 0
         if (since != generation) {
             val where = if (since < 0) onlyMedia else "$onlyMedia AND ${MediaColumns.GENERATION_MODIFIED} > $since"
@@ -46,6 +51,7 @@ class MediaScanner(private val context: Context, private val library: PhotoIndex
         val ids = query(arrayOf(MediaColumns._ID), onlyMedia, null)?.use { c -> LongArray(c.count) { c.moveToNext(); c.getLong(0) } } ?: return changed > 0
         changed += library.retain(ids.asList()).toInt()
         library.setSetting("media.versi", version)
+        library.setSetting("media.izin", access.name)
         library.setSetting("media.generasi", generation.toString())
         return changed > 0
     }

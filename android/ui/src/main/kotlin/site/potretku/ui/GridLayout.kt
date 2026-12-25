@@ -85,14 +85,23 @@ class GridLayout(
         return a - 1
     }
 
-    /** Foto di titik itu, atau -1. */
+    /** Foto di titik itu, atau yang paling dekat dalam jarak [slack], atau -1. */
     fun hit(px: Float, py: Double, slack: Float = 0f): Int {
         var i = firstBelow(py - slack)
+        var best = -1
+        var dist = Double.MAX_VALUE
         while (i < size && y[i] <= py + slack) {
-            if (px >= x[i] - slack && px <= x[i] + w[i] + slack) return i
+            val dx = max(0f, max(x[i] - px, px - x[i] - w[i])).toDouble()
+            val dy = max(0.0, max(y[i] - py, py - y[i] - h[i]))
+            val d = dx * dx + dy * dy
+            if (dx <= slack && dy <= slack && d < dist) {
+                if (d == 0.0) return i
+                dist = d
+                best = i
+            }
             i++
         }
-        return -1
+        return best
     }
 
     fun nearest(px: Float, py: Double): Int {

@@ -43,6 +43,21 @@ sampai() {
   done
   return 1
 }
+# Menunggu Potretku menyebut semua foto aman, lalu mencetak jumlah "Aman di NAS" dari tampilan yang sama.
+# Sekali saja tulisannya muncul dengan jumlah yang salah, itu janji palsu, jadi tidak ditunggu sampai benar.
+jumlah_aman() {
+  local l
+  for _ in $(seq "${1:-90}"); do
+    l=$(layar)
+    if [[ $l == *'text="Semua foto aman di NAS"'* ]]; then
+      python3 -c 'import re, sys; print(re.search(r"text=\"Aman di NAS\".*?text=\"([\d.]+)\"", sys.stdin.read(), re.S)[1].replace(".", ""))' <<< "$l"
+      return
+    fi
+    sleep 1
+  done
+  echo "tidak pernah disebut aman"
+}
+wifi() { adb shell cmd wifi status | grep -q "Wifi is connected"; }
 pindai() { adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null; }
 
 echo 0 > "$net"
@@ -56,8 +71,12 @@ cp "$lama" "$d/lama/Foto lama/dari dulu.jpg"
 sha_lama=$(sha256sum < "$lama" | cut -d' ' -f1)
 POTRETKU_TUJUAN=$d/tujuan POTRETKU_DATA=$d/data POTRETKU_LAMA=$d/lama POTRETKU_PORT=8471 POTRETKU_SISA_GB=1 POTRETKU_NAMA="NAS uji" "$nas" > "$out/nas.txt" 2>&1 & layanan=$!
 trap 'kill $jaringan $layanan 2>/dev/null; rm -rf "$d"' EXIT
-sleep 2
-kode=$(sed -n 's/^Kode   : //p' "$out/nas.txt" | tail -1)
+for _ in $(seq 60); do
+  kode=$(sed -n 's/^Kode   : //p' "$out/nas.txt" | tail -1)
+  [ -n "$kode" ] && break
+  sleep 0.5
+done
+[ -n "$kode" ] || { echo "Layanan NAS tidak mencetak kode."; cat "$out/nas.txt"; exit 1; }
 
 adb uninstall $app >/dev/null 2>&1
 adb shell 'rm -rf /sdcard/DCIM/*'
@@ -66,6 +85,13 @@ adb shell "mkdir -p /sdcard/DCIM && tar -C /sdcard/DCIM -xf /data/local/tmp/foto
 rm "$d/foto.tar"
 pindai
 adb shell cmd uimode night no
+# Emulatornya kadang menyala tanpa Wi-Fi, dan Potretku memang menunggu Wi-Fi.
+for n in $(seq 60); do
+  wifi && break
+  [ $((n % 15)) = 0 ] && { echo "Wi-Fi belum tersambung, dinyalakan ulang"; adb shell svc wifi disable; sleep 2; adb shell svc wifi enable; }
+  sleep 2
+done
+wifi || { echo "Emulatornya tidak punya Wi-Fi, jadi sync tidak bisa diuji."; adb shell cmd wifi status; exit 1; }
 adb reverse tcp:8470 tcp:8470
 adb install -r "$apk" >/dev/null || exit 1
 for p in READ_MEDIA_IMAGES READ_MEDIA_VIDEO ACCESS_MEDIA_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $app android.permission.$p; done
@@ -91,7 +117,9 @@ shot sync-03-mengirim 0
 echo putus > "$net"
 ada "putusnya diberitahukan" "NAS tidak terjangkau" 40
 shot sync-04-putus 0
-echo 6 > "$net"
+# Lebih pelan, supaya videonya masih dikirim saat Potretku ditinggal walau emulatornya lambat.
+# Sesudah video hanya ada foto kecil, dan kirimannya tidak sampai 1 MB dalam beberapa detik.
+echo 1.5 > "$net"
 ada "lanjut sendiri setelah tersambung" "Mengirim" 60
 
 echo "== Potretku ditinggal, kirimannya jalan terus"
@@ -156,6 +184,22 @@ adb shell input keyevent BACK; shot sync-10-foto 2
 # Yang ada di HP tidak boleh berubah sama sekali, selain yang diubah uji ini.
 cek "file di HP tidak tersentuh" "$awal" "$(di_hp | grep -v IMG_20270102)"
 cek "tidak ada sisa kiriman di NAS" 0 "$(find "$d/tujuan" -name '*.part' | wc -l)"
+
+echo "== izin hanya untuk sebagian foto"
+sebelum=$(banyak)
+# Sama seperti memilih "Pilih foto" di Android 14 ke atas. Mencabut izin mematikan aplikasinya.
+adb shell pm grant $app android.permission.READ_MEDIA_VISUAL_USER_SELECTED
+for p in READ_MEDIA_IMAGES READ_MEDIA_VIDEO; do adb shell pm revoke $app android.permission.$p; done
+adb shell am force-stop $app
+adb shell am start -W -n $app/.MainActivity --ez sync true >/dev/null
+ada "menyebut hanya foto yang diizinkan" "Foto yang diizinkan aman di NAS" 40
+shot sync-11-sebagian 1
+cek "tidak menyebut semua foto aman" "" "$(letak "Semua foto aman")"
+for p in READ_MEDIA_IMAGES READ_MEDIA_VIDEO; do adb shell pm grant $app android.permission.$p; done
+adb shell am force-stop $app
+adb shell am start -W -n $app/.MainActivity --ez sync true >/dev/null
+cek "disebut aman lagi hanya setelah semua foto di HP dihitung" "$(di_hp | wc -l)" "$(jumlah_aman)"
+cek "tidak ada yang dikirim ulang" "$sebelum" "$(banyak)"
 
 adb logcat -d > "$out/logcat-sync.txt"
 grep -h PotretkuSync "$out/logcat-sync.txt" | tail -40

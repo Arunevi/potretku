@@ -63,6 +63,9 @@ enum class SyncStatus {
     Ready,
     Sending,
     Checking,
+
+    /** Isi galeri di HP belum selesai dibaca, jadi belum diketahui ada foto baru atau tidak. */
+    Looking,
     Done,
 
     /** Kirim otomatis mati, dan masih ada antrean. */
@@ -95,8 +98,13 @@ data class SyncView(
     /** Detik Unix, 0 kalau belum pernah. */
     val lastDone: Long = 0,
     val now: SyncNow? = null,
+    /** Android hanya memperlihatkan sebagian foto, jadi yang lain tidak ikut dihitung di sini. */
+    val partial: Boolean = false,
 ) {
     val part get() = if (total == 0) 1f else ((safe + (now?.part ?: 0f)) / total).coerceIn(0f, 1f)
+
+    /** Semua foto di HP sudah tersalin, bukan hanya yang boleh dilihat Potretku. */
+    val allSafe get() = status == SyncStatus.Done && !partial
 }
 
 data class SyncRules(val auto: Boolean = true, val wifi: Boolean = true, val charging: Boolean = false, val videos: Boolean = true)
@@ -163,7 +171,12 @@ private fun face(v: SyncView): Face = when (v.status) {
         Fmt.size(v.queuedBytes) + " lagi" + (v.now?.speed?.takeIf { it > 0 }?.let { ", ${Fmt.size(it)} per detik" } ?: ""), "Jeda", false,
     )
     SyncStatus.Checking -> Face("Mencocokkan", "Menanyakan satu per satu ke NAS, apakah semuanya masih ada di sana.", "Jeda", false)
-    SyncStatus.Done -> Face("Semua foto aman di NAS", "Sudah dicocokkan satu per satu dengan SHA-256.", "Periksa sekarang", false)
+    SyncStatus.Looking -> Face("Membaca foto di HP", "Sebentar, Potretku sedang mencari foto yang belum tersalin.", "Periksa sekarang", false)
+    SyncStatus.Done -> if (v.partial) {
+        Face("Foto yang diizinkan aman di NAS", "Potretku hanya boleh melihat sebagian foto di HP ini. Foto lainnya belum tentu tersalin.", "Izinkan semua foto")
+    } else {
+        Face("Semua foto aman di NAS", "Sudah dicocokkan satu per satu dengan SHA-256.", "Periksa sekarang", false)
+    }
     SyncStatus.Waiting -> Face("${photos(v.queued)} menunggu", if (v.troubled > 0) "Sebagian gagal dikirim, dan dicoba lagi nanti." else "Kirim otomatis sedang mati.", "Kirim sekarang")
     SyncStatus.Paused -> Face("Dijeda", "Kiriman berhenti sampai kamu melanjutkannya.", "Lanjutkan")
     SyncStatus.NoAccess -> Face("Butuh izin foto", "Potretku belum boleh melihat fotomu.", "Beri izin")
@@ -184,7 +197,6 @@ private fun photos(n: Int) = "${Fmt.number(n)} foto"
 fun syncLine(v: SyncView): String = when (v.status) {
     SyncStatus.Off -> "Salin foto otomatis ke NAS-mu sendiri"
     SyncStatus.Sending -> "Mengirim, tersisa ${photos(v.queued)}"
-    SyncStatus.Done -> "Semua foto aman di NAS"
     else -> face(v).title
 }
 
@@ -280,7 +292,7 @@ private fun Paired(app: AppState, v: SyncView) {
     val b = app.backend
     val s = b.syncer
     val f = face(v)
-    val live = v.status == SyncStatus.Sending || v.status == SyncStatus.Checking || v.status == SyncStatus.Done || v.status == SyncStatus.Ready
+    val live = v.status == SyncStatus.Sending || v.status == SyncStatus.Checking || v.allSafe || v.status == SyncStatus.Ready
     Petals(v.part, v.status == SyncStatus.Sending || v.status == SyncStatus.Checking, if (live) p.accent else p.ink3, Modifier.padding(top = 8.dp))
     Centered(f.title, f.body)
     PillButton(f.button, { act(app, v.status) }, primary = f.primary)
@@ -304,7 +316,8 @@ private fun act(app: AppState, status: SyncStatus) {
     val s = b.syncer
     when (status) {
         SyncStatus.Sending, SyncStatus.Checking -> s.pause()
-        SyncStatus.Done -> s.check()
+        SyncStatus.Looking -> s.check()
+        SyncStatus.Done -> if (s.view.value.partial) b.requestAccess() else s.check()
         SyncStatus.NoAccess -> b.requestAccess()
         SyncStatus.NoLocation -> b.requestLocation()
         SyncStatus.NoWifi -> app.overlays.confirm("Pakai data seluler?", "Tersisa ${Fmt.size(s.view.value.queuedBytes)}. Foto dan video asli bisa menghabiskan banyak kuota.", "Pakai") {
@@ -574,7 +587,7 @@ fun SyncButton(app: AppState) {
     val p = palette
     val k by animateFloatAsState(v.part, tween(300, easing = LinearEasing))
     val live = v.status == SyncStatus.Sending || v.status == SyncStatus.Checking
-    val done = v.status == SyncStatus.Done
+    val done = v.allSafe
     val color = if (live) p.accent else p.ink2
     Box(Modifier.size(44.dp).press("Sync ke NAS, ${syncLine(v)}", scale = 0.86f) { app.push(Route.Sync) }, Alignment.Center) {
         if (!done) Canvas(Modifier.size(34.dp)) {
