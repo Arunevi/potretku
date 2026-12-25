@@ -3,6 +3,7 @@
 use rusqlite::{Connection, OptionalExtension, params, types::Value};
 
 use crate::library::{PRESENT, SHOWN, lock, place_row};
+use crate::remote::OWN;
 use crate::{PhotoIndex, Result, dates, geo};
 
 /// Aturan album pintar. Di dalam satu kelompok cukup salah satu yang cocok, antar kelompok harus semuanya.
@@ -295,7 +296,7 @@ impl PhotoIndex {
     /// Foto yang sidiknya belum ada, yang terbaru lebih dulu.
     pub fn pending_hashes(&self) -> Result<Vec<i64>> {
         let c = lock(&self.reader);
-        let mut s = c.prepare_cached(&format!("SELECT id FROM photo p WHERE hash IS NULL AND trashed = 0 AND gone = 0 AND {} ORDER BY taken DESC, id DESC", crate::remote::OWN))?;
+        let mut s = c.prepare_cached(&format!("SELECT id FROM photo p WHERE hash IS NULL AND trashed = 0 AND gone = 0 AND {} ORDER BY taken DESC, id DESC", OWN))?;
         Ok(s.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -303,7 +304,7 @@ impl PhotoIndex {
     pub fn similar(&self) -> Result<Vec<Vec<i64>>> {
         let c = lock(&self.reader);
         let mut s = c.prepare_cached(&format!(
-            "SELECT p.id, p.taken, p.hash FROM photo p WHERE {PRESENT} AND p.archived = 0 AND p.video = 0 AND p.screenshot = 0 AND p.hash IS NOT NULL ORDER BY p.taken DESC, p.id DESC"
+            "SELECT p.id, p.taken, p.hash FROM photo p WHERE {PRESENT} AND p.archived = 0 AND p.video = 0 AND p.screenshot = 0 AND p.hash IS NOT NULL AND {OWN} ORDER BY p.taken DESC, p.id DESC"
         ))?;
         let rows: Vec<(i64, i64, i64)> = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
         let mut out: Vec<Vec<i64>> = vec![];

@@ -245,6 +245,8 @@ pub struct PhotoIndex {
     pub(crate) link: Mutex<Option<(String, String, Arc<potretku_sync::client::Nas>)>>,
     /// Sampai detik ini NAS dianggap tidak terjangkau.
     pub(crate) away: std::sync::atomic::AtomicI64,
+    /// Daftar foto NAS hanya dibaca satu per satu, supaya nomor urutnya tidak melompat.
+    pub(crate) listing: Mutex<()>,
 }
 
 pub(crate) fn lock(m: &Mutex<Connection>) -> MutexGuard<'_, Connection> {
@@ -321,6 +323,7 @@ impl PhotoIndex {
             writer: Mutex::new(c),
             link: Mutex::default(),
             away: Default::default(),
+            listing: Mutex::default(),
         }))
     }
 

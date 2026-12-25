@@ -283,7 +283,43 @@ class AppState(val backend: Backend, val scope: CoroutineScope) {
         }
     }
 
+    /** Menjalankan [run] setelah file asli yang hanya ada di NAS diambil. */
+    fun whole(ids: List<Long>, run: () -> Unit) = scope.launch {
+        val far = backend.syncer.onlyOnNas(ids)
+        if (far.isNotEmpty()) {
+            overlays.say("Mengambil ${many(far.size)} dari NAS", Glyph.Far)
+            backend.syncer.fetch(far)?.let {
+                overlays.say(it, Glyph.Far)
+                return@launch
+            }
+        }
+        run()
+    }
+
     fun trash(ids: List<Long>) = scope.launch {
+        val far = backend.syncer.onlyOnNas(ids).toSet()
+        if (far.isNotEmpty()) overlays.confirm(
+            "Buang ${many(far.size)} dari NAS?",
+            "${if (far.size == ids.size) "Tidak ada di HP ini, jadi" else "Sisanya ada di HP. Yang ini"} dipindahkan ke tempat sampah NAS dan hilang dari semua perangkat. Bisa dikembalikan dari halaman Sync ke NAS sebelum dihapus selamanya.",
+            "Buang", true,
+        ) { trashFar(far.toList()) }
+        if (far.size < ids.size) trashHere(ids.filter { it !in far })
+    }
+
+    private fun trashFar(ids: List<Long>) = scope.launch {
+        val r = backend.syncer.dropFromNas(ids)
+        selection.clear()
+        if (r.done == 0) {
+            overlays.say(r.problem ?: "Belum ada yang dibuang", Glyph.Nas)
+            return@launch
+        }
+        val rest = if (r.problem != null) ". Sisanya tidak: ${r.problem}" else ""
+        overlays.say("${many(r.done)} masuk tempat sampah NAS$rest", Glyph.Trash, "Urungkan") {
+            scope.launch { backend.syncer.restoreOnNas(r.keys)?.let { overlays.say(it, Glyph.Nas) } }
+        }
+    }
+
+    private fun trashHere(ids: List<Long>) = scope.launch {
         val safe = backend.syncer.safeCount(ids)
         if (!backend.trash(ids)) return@launch
         selection.clear()

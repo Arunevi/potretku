@@ -24,6 +24,18 @@ class FakeSyncer : Syncer {
     override suspend fun history() = (40L..52L).map { SyncEntryInfo(it, "IMG_202612${it - 28}_101530.jpg", "2026/12/IMG_202612${it - 28}_101530.jpg", NOW - (it - 39) * 900, null) }
     override suspend fun troubled() = listOf(SyncEntryInfo(60, "IMG_20261220_070000.heic", "", 0, "Filenya tidak bisa dibuka"))
     override suspend fun safeCount(ids: List<Long>) = ids.size
+    override val showsNas = mutableStateOf(true)
+    override fun setShowsNas(on: Boolean) { showsNas.value = on }
+
+    /** Foto contoh yang berpura-pura hanya ada di NAS. */
+    var far: Set<Long> = emptySet()
+    val gone = mutableListOf<Long>()
+    override suspend fun onlyOnNas(ids: List<Long>) = ids.filter { it in far }
+    override suspend fun fetch(ids: List<Long>): String? = null
+    override suspend fun dropFromNas(ids: List<Long>): NasDrop { gone += ids; return NasDrop(ids.size, ids.map { "$it" }, null) }
+    override suspend fun nasTrash() = (gone.ifEmpty { listOf(70L, 71L, 72L) }).mapIndexed { i, id -> NasTrashInfo("$id", "IMG_201908${10 + i}_0915.jpg", 3_400_000L + i * 310_000, NOW - i * 172_800, NOW + (30 - i * 2) * 86_400L) }
+    override suspend fun nasTrashThumb(key: String): androidx.compose.ui.graphics.ImageBitmap? = null
+    override suspend fun restoreOnNas(keys: List<String>): String? { gone -= keys.map { it.toLong() }.toSet(); return null }
     override suspend fun nas() = NasView("NAS di rumah", "0.1.0", 1_320_000_000_000, 3_760_000_000_000, 53_687_091_200, "2026/12", 31_204, 48_606)
     override suspend fun devices() = listOf(NasDeviceInfo(1, "Poco F6", false, NOW, true), NasDeviceInfo(2, "MacBook Air", true, NOW - 90_000, false))
     override suspend fun removeDevice(id: Long): String? = null

@@ -148,6 +148,7 @@ fn missing() -> SyncError {
 impl PhotoIndex {
     /// Menerima daftar foto yang berubah di NAS sejak terakhir. Benar kalau ada yang baru.
     pub(crate) fn receive(&self, nas: &Nas) -> std::result::Result<bool, SyncError> {
+        let _one = self.listing.lock().unwrap_or_else(|e| e.into_inner());
         let library = nas.status()?.library;
         let known = self.setting(CURSOR.into())?.unwrap_or_default();
         let mut after: i64 = known.split_once(' ').filter(|k| k.0 == library).and_then(|k| k.1.parse().ok()).unwrap_or(0);
@@ -184,6 +185,7 @@ impl PhotoIndex {
 
     /// Menyamakan indeks dengan daftar foto NAS, tanpa foto yang juga ada di HP ini. Benar kalau ada yang berubah.
     pub(crate) fn arrange(&self) -> Result<bool> {
+        let _one = self.listing.lock().unwrap_or_else(|e| e.into_inner());
         let name = self.setting("sync.nas".into())?.unwrap_or_default();
         let show = self.nas_shown()?;
         let renamed = self.setting(NAMED.into())?.as_deref() != Some(&*name);
@@ -298,6 +300,30 @@ impl PhotoIndex {
         self.arrange()
     }
 
+    /// Membaca daftar foto NAS tanpa mengirim apa pun. Benar kalau ada yang berubah di layar.
+    pub fn nas_pull(&self) -> std::result::Result<bool, SyncError> {
+        let nas = self.ready()?;
+        self.ask(nas.hello())?;
+        let got = self.receive(&nas);
+        // Yang sempat diterima tetap ditampilkan walau sambungannya putus di tengah.
+        let any = self.arrange()?;
+        got?;
+        Ok(any)
+    }
+
+    /// Dari `ids`, foto yang hanya ada di NAS.
+    pub fn nas_only(&self, ids: Vec<i64>) -> Result<Vec<i64>> {
+        let c = lock(&self.reader);
+        let mut s = c.prepare_cached("SELECT 1 FROM photo p JOIN nas_photo n ON n.media = p.media_id WHERE p.id = ?")?;
+        let mut out = vec![];
+        for id in ids {
+            if s.exists([id])? {
+                out.push(id);
+            }
+        }
+        Ok(out)
+    }
+
     pub fn nas_ref(&self, media_id: i64) -> Result<Option<NasRef>> {
         let r = row(&lock(&self.files), media_id)?;
         Ok(r.map(|(sha, thumbs, p)| {
@@ -385,6 +411,11 @@ impl PhotoIndex {
         })?;
         self.arrange()?;
         Ok(dropped(r))
+    }
+
+    /// Gambar kecil foto di tempat sampah NAS.
+    pub fn nas_trashed_thumb(&self, sha: String) -> std::result::Result<Option<Vec<u8>>, SyncError> {
+        self.ask(self.ready()?.thumb(&sha, "small"))
     }
 
     /// Isi tempat sampah di NAS, yang terakhir dibuang lebih dulu.

@@ -413,6 +413,7 @@ fn membaca_foto_dan_gambar_kecil() {
 #[test]
 fn dibuang_lalu_dikembalikan() {
     let h = Home::new();
+    h.nas.scan().unwrap();
     let c = h.at(h.port, Some(&h.key()));
     let (a, b) = (body(31, 300_000), body(32, 5_000));
     let path = send(&c, &a, "IMG_1.jpg").unwrap();
@@ -449,6 +450,7 @@ fn dibuang_lalu_dikembalikan() {
 #[test]
 fn nama_yang_sudah_terisi_tidak_ditimpa_saat_dikembalikan() {
     let h = Home::new();
+    h.nas.scan().unwrap();
     let c = h.at(h.port, Some(&h.key()));
     let (a, b) = (body(33, 9_000), body(34, 9_000));
     let path = send(&c, &a, "IMG_1.jpg").unwrap();
@@ -463,6 +465,7 @@ fn nama_yang_sudah_terisi_tidak_ditimpa_saat_dikembalikan() {
 #[test]
 fn sampah_dihapus_setelah_waktunya() {
     let h = Home::new();
+    h.nas.scan().unwrap();
     let c = h.at(h.port, Some(&h.key()));
     let (a, b) = (body(35, 9_000), body(36, 9_000));
     let path = send(&c, &a, "IMG_1.jpg").unwrap();
@@ -500,6 +503,7 @@ fn foto_lama_tidak_bisa_dibuang() {
 #[test]
 fn dikirim_lagi_dari_tempat_sampah() {
     let h = Home::new();
+    h.nas.scan().unwrap();
     let c = h.at(h.port, Some(&h.key()));
     let a = body(39, 9_000);
     let path = send(&c, &a, "IMG_1.jpg").unwrap();
@@ -512,6 +516,7 @@ fn dikirim_lagi_dari_tempat_sampah() {
 #[test]
 fn sampah_dikenali_lagi_setelah_data_dibuat_ulang() {
     let mut h = Home::new();
+    h.nas.scan().unwrap();
     let c = h.at(h.port, Some(&h.key()));
     let a = body(40, 9_000);
     let path = send(&c, &a, "IMG_1.jpg").unwrap();

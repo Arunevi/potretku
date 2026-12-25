@@ -117,7 +117,8 @@ class MediaScanner(private val context: Context, private val library: PhotoIndex
             MediaColumns.DATE_TAKEN, MediaColumns.DATE_MODIFIED, MediaColumns.IS_TRASHED, MediaColumns.DATE_EXPIRES, FileColumns.MEDIA_TYPE,
         )
 
-        fun uri(mediaId: Long, video: Boolean): Uri =
+        /** Nomor negatif berarti fotonya hanya ada di NAS. */
+        fun uri(mediaId: Long, video: Boolean): Uri = if (mediaId < 0) NasProvider.uri(mediaId) else
             ContentUris.withAppendedId(if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId)
     }
 }

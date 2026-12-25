@@ -9,6 +9,7 @@ import android.graphics.BitmapRegionDecoder
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -20,6 +21,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -39,8 +42,11 @@ import site.potretku.ui.ThumbSize
  * Yang sedang terlihat selalu didahulukan: antrean diganti setiap kali layar bergeser, jadi foto yang
  * sudah lewat tidak ikut ditunggu. Gambar kecil disimpan sendiri supaya tampilan Tahun tidak perlu
  * membuka ribuan file.
+ *
+ * Foto yang hanya ada di NAS punya antrean dan utas sendiri, supaya NAS yang lambat atau mati tidak pernah
+ * menahan foto di HP.
  */
-class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSource {
+class AndroidImages(private val context: Context, private val library: PhotoIndex, private val nas: NasFiles) : ImageSource {
     private val resolver: ContentResolver = context.contentResolver
     override val tick = mutableIntStateOf(0)
     private val main = Handler(Looper.getMainLooper())
@@ -61,6 +67,14 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
     private val big = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
     private val single = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
 
+    /** Antrean foto NAS, yang terakhir diminta ada di ujung. */
+    private val far = LinkedHashMap<Long, Pair<Long, ThumbSize>>()
+
+    /** Foto NAS yang baru saja gagal diambil, dan kapan boleh dicoba lagi. */
+    private val resting = ConcurrentHashMap<Long, Long>()
+    private val distant = Executors.newFixedThreadPool(3).asCoroutineDispatcher()
+    private val making = Any()
+
     /** Warna rata-rata yang belum disimpan ke indeks. */
     private val colors = ConcurrentHashMap<Long, Int>()
 
@@ -74,6 +88,7 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
                 while (true) work()
             }, "gambar-$n").apply { isDaemon = true }.start()
         }
+        repeat(4) { n -> Thread({ while (true) workFar() }, "gambar-nas-$n").apply { isDaemon = true }.start() }
     }
 
     private fun cache(megabytes: Int) = object : LruCache<Long, Thumb>(megabytes shl 10) {
@@ -104,13 +119,47 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
             job
         }
         try {
-            if (load(id, size) != null) changed()
+            val r = ref(id)
+            if (r != null && r.far && !ready(id, r, size)) {
+                synchronized(lock) {
+                    far[key(id, size)] = id to size
+                    while (far.size > 400) far.remove(far.keys.first())
+                    lock.notifyAll()
+                }
+            } else if (r != null && load(id, r, size) != null) {
+                changed()
+            }
         } catch (_: Throwable) {
             broken += key(id, size)
         } finally {
             synchronized(lock) { busy -= key(id, size) }
         }
     }
+
+    private fun workFar() {
+        val (id, size) = synchronized(lock) {
+            while (far.isEmpty()) lock.wait()
+            val k = far.keys.last()
+            busy += k
+            far.remove(k)!!
+        }
+        val k = key(id, size)
+        try {
+            // Yang sudah lewat dari layar tidak perlu diambil.
+            val wanted = synchronized(lock) { wants.values.any { id in it.ids } }
+            val r = if (wanted) ref(id) else null
+            if (r != null && load(id, r, size) != null) changed()
+        } catch (_: Throwable) {
+            resting[k] = System.nanoTime() + REST
+        } finally {
+            synchronized(lock) { busy -= k }
+        }
+    }
+
+    /** Foto NAS yang gambarnya sudah pernah diambil, jadi tidak perlu menunggu jaringan. */
+    private fun ready(id: Long, r: Ref, size: ThumbSize) = size == ThumbSize.Small && store.has(id, r.modified) || nas.hasThumb(r.mediaId, SMALL)
+
+    private fun rests(k: Long) = resting[k]?.let { it - System.nanoTime() > 0 } ?: false
 
     private fun key(id: Long, size: ThumbSize) = id * 2 + size.ordinal
 
@@ -119,7 +168,10 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
             while (w.next < w.ids.size) {
                 val id = w.ids[w.next++]
                 val k = key(id, w.size)
-                if (!has(id, w.size) && k !in busy && k !in broken) return id to w.size
+                if (has(id, w.size) || k in busy || k in broken || rests(k)) continue
+                val asked = far.remove(k)
+                if (asked == null) return id to w.size
+                far[k] = asked
             }
         }
         return null
@@ -133,32 +185,86 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
         }
     }
 
-    private class Ref(val uri: Uri, val video: Boolean, val modified: Long)
+    private class Ref(val mediaId: Long, val video: Boolean, val modified: Long) {
+        val uri: Uri = MediaScanner.uri(mediaId, video)
 
-    private fun ref(id: Long): Ref? = library.fileRef(id)?.let { Ref(MediaScanner.uri(it.mediaId, it.video), it.video, it.modified) }
+        /** Hanya ada di NAS. */
+        val far = mediaId < 0
+    }
 
-    private fun load(id: Long, size: ThumbSize): Thumb? {
-        val r = ref(id) ?: return null
+    private fun ref(id: Long): Ref? = library.fileRef(id)?.let { Ref(it.mediaId, it.video, it.modified) }
+
+    private fun load(id: Long, r: Ref, size: ThumbSize): Thumb? {
         if (size == ThumbSize.Small) {
             store.read(id, r.modified)?.let { return Thumb(it.onGpu().asImageBitmap()).also { t -> small.put(id, t) } }
         }
-        val b = resolver.loadThumbnail(r.uri, Size(512, 512), null)
-        val s = keepSmall(id, r.modified, b)
+        val b = if (r.far) BitmapFactory.decodeFile(farThumb(r, SMALL, false).path)!! else resolver.loadThumbnail(r.uri, Size(512, 512), null)
+        val s = keepSmall(id, r.modified, b, !r.far)
         if (size == ThumbSize.Small) return Thumb(s.onGpu().asImageBitmap()).also { small.put(id, it) }
         return Thumb(b.shrink(ThumbSize.Medium.px).onGpu().asImageBitmap()).also { medium.put(id, it) }
     }
 
     /** Menyimpan versi terkecil dan warnanya. Mengembalikan versi terkecil itu. */
-    private fun keepSmall(id: Long, modified: Long, from: Bitmap): Bitmap {
+    private fun keepSmall(id: Long, modified: Long, from: Bitmap, own: Boolean = true): Bitmap {
         val s = from.shrink(ThumbSize.Small.px)
         if (!store.has(id, modified)) {
             val out = ByteArrayOutputStream(8192)
             s.compress(Bitmap.CompressFormat.JPEG, 80, out)
             store.write(id, modified, out.toByteArray())
             colors[id] = average(s)
-            hashes[id] = fingerprint(s)
+            if (own) hashes[id] = fingerprint(s)
         }
         return s
+    }
+
+    // --- Foto yang hanya ada di NAS ---
+
+    /** Gambar kecil dari NAS. Kalau belum ada yang membuatnya, dibuat di sini dari file aslinya. */
+    private fun farThumb(r: Ref, name: String, force: Boolean): File = nas.thumb(r.mediaId, name) ?: synchronized(making) {
+        nas.thumb(r.mediaId, name) ?: run {
+            // File asli bisa besar, jadi lewat data seluler hanya diambil untuk foto yang memang dibuka.
+            if (!force && !nas.generous) throw IOException("Belum ada gambar kecilnya")
+            val (medium, small) = encode(if (r.video) frame(r.uri) else editable(Uri.fromFile(nas.local(r.mediaId)), MEDIUM_PX))
+            nas.share(nas.ref(r.mediaId).sha, medium, small)
+            nas.thumb(r.mediaId, name)!!
+        }
+    }
+
+    private fun frame(uri: Uri): Bitmap {
+        val m = MediaMetadataRetriever()
+        try {
+            m.setDataSource(context, uri)
+            return m.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, MEDIUM_PX, MEDIUM_PX) ?: throw IOException("Videonya tidak bisa dibaca")
+        } finally {
+            m.release()
+        }
+    }
+
+    /** Ukuran sedang dan kecil untuk disimpan di NAS, sesuai docs/aturan-nas.md. */
+    private fun encode(from: Bitmap): Pair<ByteArray, ByteArray> {
+        fun jpeg(px: Int, quality: Int): ByteArray {
+            val k = min(1f, px / max(from.width, from.height).toFloat())
+            val b = if (k == 1f) from else Bitmap.createScaledBitmap(from, max(1, (from.width * k).toInt()), max(1, (from.height * k).toInt()), true)
+            return ByteArrayOutputStream(1 shl 19).also { b.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+        }
+        return jpeg(MEDIUM_PX, 86) to jpeg(SMALL_PX, 84)
+    }
+
+    /** Membuat gambar kecil foto HP untuk NAS, supaya perangkat lain tidak perlu mengunduh file aslinya. */
+    fun offer(id: Long, sha: String) {
+        val r = ref(id)?.takeIf { !it.far } ?: return
+        val b = if (r.video) resolver.loadThumbnail(r.uri, Size(MEDIUM_PX, MEDIUM_PX), null) else editable(r.uri, MEDIUM_PX)
+        val (medium, small) = encode(b)
+        library.nasPutThumbs(sha, medium, small)
+    }
+
+    /** Isi untuk dilihat atau dipotong: file aslinya kalau pernah diambil, atau ukuran sedangnya. */
+    private fun view(r: Ref): Uri = if (!r.far) r.uri else Uri.fromFile((if (r.video) null else nas.kept(r.mediaId)) ?: farThumb(r, MEDIUM, true))
+
+    /** Sambungan ke NAS pulih, jadi yang tadinya gagal dicoba lagi. */
+    fun again() {
+        resting.clear()
+        rewind()
     }
 
     /** Menyiapkan gambar terkecil, warna, dan sidiknya selagi HP senggang. Benar kalau filenya harus dibuka. */
@@ -219,6 +325,10 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
     /** Izin atau isi berubah, jadi yang tadinya gagal boleh dicoba lagi. */
     fun retry() {
         broken.clear()
+        rewind()
+    }
+
+    private fun rewind() {
         synchronized(lock) {
             wants.values.forEach { it.next = 0 }
             lock.notifyAll()
@@ -250,36 +360,43 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
         return android.graphics.Color.rgb(mix(android.graphics.Color.red(c)), mix(android.graphics.Color.green(c)), mix(android.graphics.Color.blue(c)))
     }
 
-    override suspend fun thumb(id: Long, size: ThumbSize): Thumb? = withContext(single) {
-        (if (size == ThumbSize.Medium) medium else small).get(id) ?: runCatching { load(id, size) }.getOrNull()
+    override suspend fun thumb(id: Long, size: ThumbSize): Thumb? {
+        (if (size == ThumbSize.Medium) medium else small).get(id)?.let { return it }
+        val (r, near) = withContext(single) { ref(id).let { it to (it == null || !it.far || runCatching { ready(id, it, size) }.getOrDefault(true)) } }
+        if (r == null) return null
+        return withContext(if (near) single else distant) { runCatching { load(id, r, size) }.getOrNull() }
     }
 
-    override suspend fun full(id: Long, maxPx: Int): ImageBitmap? = withContext(big) {
-        val r = ref(id) ?: return@withContext null
-        runCatching {
-            if (r.video) {
-                resolver.loadThumbnail(r.uri, Size(1600, 1600), null).onGpu()
-            } else {
-                ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, r.uri)) { d, info, _ ->
-                    val k = maxPx / max(info.size.width, info.size.height).toFloat()
-                    if (k < 1f) d.setTargetSize(max(1, (info.size.width * k).toInt()), max(1, (info.size.height * k).toInt()))
-                    d.allocator = ImageDecoder.ALLOCATOR_HARDWARE
-                    d.setOnPartialImageListener { true }
-                }
-            }.asImageBitmap()
-        }.getOrNull()
+    override suspend fun full(id: Long, maxPx: Int): ImageBitmap? {
+        val r = withContext(single) { ref(id) } ?: return null
+        return withContext(if (r.far) distant else big) { runCatching { whole(r, maxPx) }.getOrNull() }
     }
 
-    override suspend fun region(id: Long, part: Rect, maxPx: Int): ImageBitmap? = withContext(big) {
-        runCatching { cut(id, part, maxPx)?.onGpu()?.asImageBitmap() }.getOrNull()
+    private fun whole(r: Ref, maxPx: Int): ImageBitmap {
+        if (r.video && !r.far) return resolver.loadThumbnail(r.uri, Size(1600, 1600), null).onGpu().asImageBitmap()
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, view(r))) { d, info, _ ->
+            val k = maxPx / max(info.size.width, info.size.height).toFloat()
+            if (k < 1f) d.setTargetSize(max(1, (info.size.width * k).toInt()), max(1, (info.size.height * k).toInt()))
+            d.allocator = ImageDecoder.ALLOCATOR_HARDWARE
+            d.setOnPartialImageListener { true }
+        }.asImageBitmap()
     }
 
-    /** Potongan foto yang sudah tegak. Sisi terpanjangnya kurang dari dua kali [maxPx]. */
-    fun cut(id: Long, part: Rect, maxPx: Int): Bitmap? {
+    override suspend fun region(id: Long, part: Rect, maxPx: Int): ImageBitmap? {
+        val r = withContext(single) { ref(id) } ?: return null
+        return withContext(if (r.far) distant else big) { runCatching { cut(id, part, maxPx, true)?.onGpu()?.asImageBitmap() }.getOrNull() }
+    }
+
+    /**
+     * Potongan foto yang sudah tegak. Sisi terpanjangnya kurang dari dua kali [maxPx]. Dengan [sharp], file asli
+     * foto NAS diambil dulu kalau belum ada.
+     */
+    fun cut(id: Long, part: Rect, maxPx: Int, sharp: Boolean = false): Bitmap? {
         val r = ref(id)?.takeIf { !it.video } ?: return null
+        val uri = if (r.far && !sharp) view(r) else r.uri
         return runCatching {
-            val turn = resolver.openInputStream(r.uri)!!.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }
-            val decoder = resolver.openInputStream(r.uri)!!.use {
+            val turn = resolver.openInputStream(uri)!!.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }
+            val decoder = resolver.openInputStream(uri)!!.use {
                 if (Build.VERSION.SDK_INT >= 31) BitmapRegionDecoder.newInstance(it) else @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(it, false)
             }!!
             try {
@@ -297,7 +414,7 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
             }
         }.recoverCatching {
             // Tidak semua jenis file bisa dibuka sebagian.
-            val b = editable(r.uri, 2400)
+            val b = editable(uri, 2400)
             val w = (part.width * b.width).toInt().coerceAtLeast(1)
             val h = (part.height * b.height).toInt().coerceAtLeast(1)
             Bitmap.createBitmap(b, (part.left * b.width).toInt().coerceIn(0, b.width - w), (part.top * b.height).toInt().coerceIn(0, b.height - h), w, h)
@@ -305,6 +422,12 @@ class AndroidImages(context: Context, private val library: PhotoIndex) : ImageSo
     }
 
     companion object {
+        private const val SMALL = "small"
+        private const val MEDIUM = "medium"
+        private const val SMALL_PX = 512
+        private const val MEDIUM_PX = 2048
+        private const val REST = 8_000_000_000L
+
         /** Bagian yang sama pada gambar mentah, sebelum diputar menurut EXIF. */
         fun rawPart(p: Rect, orientation: Int): Rect = when (orientation) {
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> Rect(1 - p.right, p.top, 1 - p.left, p.bottom)

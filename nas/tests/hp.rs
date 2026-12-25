@@ -307,6 +307,12 @@ fn foto_nas_tampil_di_hp_tanpa_dobel() {
     p.shoot(2, "IMG_2.jpg", 1, b"foto yang juga ada di HP");
     p.pair();
     assert_eq!(p.shown(), names(&[("IMG_1.jpg", false), ("IMG_2.jpg", false)]));
+    // Sebelum kiriman dimulai pun foto NAS sudah bisa dilihat, dan belum ada yang terkirim.
+    assert!(p.index.nas_pull().unwrap());
+    assert!(!p.index.nas_pull().unwrap());
+    assert!(p.shown().contains(&("pantai.jpg".into(), true)));
+    assert_eq!(p.index.nas_only(vec![p.id("IMG_1.jpg"), p.id("pantai.jpg")]).unwrap(), [p.id("pantai.jpg")]);
+    assert_eq!(p.on_nas("2026/12/IMG_1.jpg"), b"");
     p.index.sync_start().unwrap();
     assert_eq!(p.run(), SyncEnd::Done);
     let all = names(&[("IMG_1.jpg", false), ("IMG_2.jpg", false), ("pantai.jpg", true)]);

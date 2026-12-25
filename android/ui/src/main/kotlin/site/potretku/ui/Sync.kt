@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -104,6 +106,11 @@ data class SyncFolderInfo(val id: Long, val name: String, val count: Int, val co
 data class SyncEntryInfo(val id: Long, val name: String, val path: String, val at: Long, val problem: String?)
 data class NasView(val name: String, val version: String, val free: Long, val total: Long, val reserve: Long, val layout: String, val known: Int, val files: Int)
 data class NasDeviceInfo(val id: Long, val name: String, val computer: Boolean, val seen: Long, val self: Boolean)
+/** Hasil membuang dari NAS. [keys] untuk mengembalikannya, [problem] alasan untuk yang tidak dibuang. */
+data class NasDrop(val done: Int, val keys: List<String>, val problem: String?)
+
+/** [until] kapan dihapus selamanya, null kalau disimpan terus. Keduanya detik Unix. */
+data class NasTrashInfo(val key: String, val name: String, val size: Long, val at: Long, val until: Long?)
 data class PairOffer(val address: String, val code: String)
 
 /** Kiriman ke NAS. Di HP isinya antrean di inti Rust. */
@@ -139,6 +146,24 @@ interface Syncer {
     suspend fun history(): List<SyncEntryInfo>
     suspend fun troubled(): List<SyncEntryInfo>
     suspend fun safeCount(ids: List<Long>): Int
+
+    /** Foto yang hanya ada di NAS ikut tampil di HP ini. */
+    val showsNas: State<Boolean>
+    fun setShowsNas(on: Boolean)
+
+    /** Dari [ids], yang hanya ada di NAS. */
+    suspend fun onlyOnNas(ids: List<Long>): List<Long>
+
+    /** Mengambil file aslinya dari NAS. Null kalau berhasil, selain itu kalimat untuk pengguna. */
+    suspend fun fetch(ids: List<Long>): String?
+
+    /** Memindahkan foto yang hanya ada di NAS ke tempat sampah di sana. */
+    suspend fun dropFromNas(ids: List<Long>): NasDrop
+    suspend fun nasTrash(): List<NasTrashInfo>?
+    suspend fun nasTrashThumb(key: String): androidx.compose.ui.graphics.ImageBitmap?
+
+    /** Null kalau semuanya kembali. */
+    suspend fun restoreOnNas(keys: List<String>): String?
 
     /** Keduanya bertanya ke NAS, null kalau tidak terjangkau. */
     suspend fun nas(): NasView?
@@ -490,6 +515,10 @@ private fun Rules(app: AppState) {
         Switch("Hanya saat dicas", null, r.charging, { s.setRules(r.copy(charging = it)) })
         Switch("Ikutkan video", null, r.videos, { s.setRules(r.copy(videos = it)) })
     }
+    Card("Foto di NAS") {
+        Switch("Tampilkan foto yang hanya ada di NAS", "Bertanda awan, dan tidak memakan tempat di HP. Isinya diambil saat dibuka.", s.showsNas.value, s::setShowsNas)
+        Step("Tempat sampah NAS", "Foto yang dibuang dari NAS masih bisa dikembalikan dari sini") { nasTrashSheet(app) }
+    }
 }
 
 @Composable
@@ -551,6 +580,46 @@ private fun DevicesCard(app: AppState, v: SyncView) {
         }
         Step("Lepaskan HP ini", "Foto di HP dan di NAS tetap ada") {
             app.overlays.confirm("Lepaskan HP ini dari ${v.nas}?", "Foto baru tidak dikirim lagi. Yang sudah ada di HP dan di NAS tidak berubah.", "Lepaskan", true, s::unpair)
+        }
+    }
+}
+
+private fun nasTrashSheet(app: AppState) = app.overlays.sheet("Tempat sampah NAS") { _ ->
+    val s = app.backend.syncer
+    var list by remember { mutableStateOf<List<NasTrashInfo>?>(null) }
+    var away by remember { mutableStateOf(false) }
+    var turn by remember { mutableStateOf(0) }
+    LaunchedEffect(turn) { s.nasTrash().let { away = it == null; list = it ?: list } }
+    LazyColumn(Modifier.padding(horizontal = 20.dp)) {
+        val all = list
+        item {
+            when {
+                away -> Note("NAS tidak terjangkau. Coba lagi nanti.")
+                all == null -> Note("Membaca isinya.")
+                all.isEmpty() -> Note("Kosong. Foto yang dibuang dari NAS masuk ke sini dulu.")
+                else -> Note("${photos(all.size)}. Yang dikembalikan masuk lagi ke tempat asalnya di NAS.")
+            }
+        }
+        items(all.orEmpty(), key = { it.key }) { e ->
+            var image by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+            LaunchedEffect(e.key) { image = s.nasTrashThumb(e.key) }
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(palette.field), Alignment.Center) {
+                    image?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) } ?: GlyphIcon(Glyph.Photos, palette.ink3, 20.dp)
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Label(e.name, type(14.sp, 600))
+                    val left = e.until?.let { (it - s.now()).coerceAtLeast(0) / 86_400 }
+                    Label("${Fmt.size(e.size)}  ·  ${if (left == null) "disimpan terus" else if (left == 0L) "dihapus hari ini" else "dihapus $left hari lagi"}", type(12.5.sp, 500, palette.ink2))
+                }
+                Box(Modifier.press("Kembalikan ${e.name}") {
+                    app.scope.launch {
+                        val problem = s.restoreOnNas(listOf(e.key))
+                        app.overlays.say(problem ?: "${e.name} kembali ke NAS", Glyph.Restore)
+                        turn++
+                    }
+                }.padding(8.dp)) { Label("Kembalikan", type(14.sp, 700, palette.accent)) }
+            }
         }
     }
 }

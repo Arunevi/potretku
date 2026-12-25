@@ -26,6 +26,9 @@ class Timeline(
     fun isFavorite(i: Int) = flags[i].toInt() and FLAG_FAVORITE != 0
     fun isMotion(i: Int) = flags[i].toInt() and FLAG_MOTION != 0
 
+    /** Hanya ada di NAS, jadi isinya diambil lewat jaringan. */
+    fun isFar(i: Int) = mediaIds[i] < 0
+
     /** Masih menunggu dikirim ke NAS. */
     fun isWaiting(i: Int) = flags[i].toInt() and FLAG_WAITING != 0
 
@@ -131,6 +134,8 @@ data class PhotoInfo(
     val caption: String? = null,
     /** Letaknya di NAS. Kosong kalau masih di antrean, null kalau tidak ikut dikirim. */
     val nas: String? = null,
+    /** Hanya ada di NAS, tidak di HP ini. */
+    val far: Boolean = false,
 )
 
 data class FolderInfo(val id: Long, val name: String, val path: String, val count: Int, val cover: Long, val hidden: Boolean)

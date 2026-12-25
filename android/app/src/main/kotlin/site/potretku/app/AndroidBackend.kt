@@ -73,7 +73,8 @@ private const val TAG = "Potretku"
 /** Menghubungkan tampilan dengan inti Rust, MediaStore, dan konfirmasi dari Android. */
 class AndroidBackend(private val context: Context) : Backend {
     private val library = PhotoIndex.open(context.getDatabasePath("indeks.db").also { it.parentFile?.mkdirs() }.path)
-    override val images = AndroidImages(context, library)
+    val nas = NasFiles(context, library)
+    override val images = AndroidImages(context, library, nas)
     override val revision = mutableIntStateOf(0)
     override val access = mutableStateOf(Permissions.access(context))
     override val locationAccess = mutableStateOf(Permissions.location(context))
@@ -87,7 +88,7 @@ class AndroidBackend(private val context: Context) : Backend {
     private var activity: MainActivity? = null
     private var idle: Job? = null
     private val scanning = Mutex()
-    override val syncer: AndroidSyncer = AndroidSyncer(context, library, scope, { access.value }, { locationAccess.value }, { rescan() }, { revision.intValue++ })
+    override val syncer: AndroidSyncer = AndroidSyncer(context, library, scope, nas, images, { access.value }, { locationAccess.value }, { rescan() }, { revision.intValue++ })
 
     init {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -153,6 +154,8 @@ class AndroidBackend(private val context: Context) : Backend {
         Log.i(TAG, "Pemindaian ${since(start)} ms, berubah: $news")
         people.refresh()
         if (news) {
+            // Foto HP yang baru dihapus digantikan salinannya di NAS, dan yang baru datang menggantikan salinan itu.
+            io { runCatching { library.nasArrange() } }
             images.retry()
             changed()
             // Lokasi foto baru didahulukan daripada sisa gambar kecil foto lama.
@@ -250,13 +253,16 @@ class AndroidBackend(private val context: Context) : Backend {
     private fun SmartRule.core() = CoreRule(places = places, years = years, kinds = kinds, people = people, anyPerson = anyPerson)
     private fun CoreRule.ui() = SmartRule(places, years, kinds, people, anyPerson)
 
+    /** Folder di NAS ditulis seperti folder biasa. */
+    private fun place(path: String) = if (path.startsWith("nas:/")) "NAS" + path.drop(4) else path
+
     override suspend fun photo(id: Long): PhotoInfo? = io {
         library.photo(id)?.let { p ->
             fun one(v: Float) = (if (v % 1f == 0f) "%.0f" else "%.1f").format(v).replace('.', ',')
             PhotoInfo(
-                p.id, p.name, p.path, p.folder, p.mime, p.size, p.width, p.height, p.durationMs, p.takenLocal, p.video, p.favorite, p.motion, p.lat, p.lon,
+                p.id, p.name, place(p.path), p.folder, p.mime, p.size, p.width, p.height, p.durationMs, p.takenLocal, p.video, p.favorite, p.motion, p.lat, p.lon,
                 p.place, p.region, p.country, p.camera, p.lens,
-                listOfNotNull(p.fNumber?.let { "f/${one(it)}" }, p.exposure, p.iso?.let { "ISO $it" }, p.focalMm?.let { "${one(it)} mm" }), p.albumIds.zip(p.albums), p.archived, p.locked, p.caption, library.syncPlace(id),
+                listOfNotNull(p.fNumber?.let { "f/${one(it)}" }, p.exposure, p.iso?.let { "ISO $it" }, p.focalMm?.let { "${one(it)} mm" }), p.albumIds.zip(p.albums), p.archived, p.locked, p.caption, library.syncPlace(id), p.mediaId < 0,
             )
         }
     }
@@ -269,7 +275,7 @@ class AndroidBackend(private val context: Context) : Backend {
         )
     }
 
-    override suspend fun folders() = io { library.folders().map { FolderInfo(it.bucketId, it.name, it.path, it.count.toInt(), it.cover, it.hidden) } }
+    override suspend fun folders() = io { library.folders().map { FolderInfo(it.bucketId, it.name, place(it.path), it.count.toInt(), it.cover, it.hidden) } }
     override suspend fun albums() = io { library.albums().map { AlbumInfo(it.id, it.name, it.count.toInt(), it.cover, it.more, it.rule?.ui()) } }
     override suspend fun places() = io { library.places().map { PlaceInfo(it.id, it.name, it.region, it.country, it.count.toInt(), it.cover, it.lat, it.lon) } }
     override suspend fun suggestions() = io { library.suggestions().map { Suggestion(it.label, it.query, it.cover, it.count.toInt()) } }
@@ -307,7 +313,7 @@ class AndroidBackend(private val context: Context) : Backend {
     override suspend fun setTaken(ids: List<Long>, taken: List<Long>) = edit { library.setTaken(ids, taken) }
     override suspend fun setSpots(ids: List<Long>, spots: List<Pair<Double, Double>?>) = edit { library.setSpots(ids.zip(spots) { id, s -> Spot(id, s?.first, s?.second) }) }
 
-    private fun uris(ids: List<Long>): List<Uri> = ids.mapNotNull { library.fileRef(it) }.map { MediaScanner.uri(it.mediaId, it.video) }
+    private fun uris(ids: List<Long>): List<Uri> = ids.mapNotNull { library.fileRef(it) }.filter { it.mediaId >= 0 }.map { MediaScanner.uri(it.mediaId, it.video) }
 
     /** Semua perubahan pada file lewat jendela konfirmasi milik Android. */
     private suspend fun ask(ids: List<Long>, request: (List<Uri>) -> android.app.PendingIntent): Boolean {
