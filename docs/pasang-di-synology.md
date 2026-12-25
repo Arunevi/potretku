@@ -1,6 +1,6 @@
 # Memasang Potretku di Synology
 
-Untuk DSM 7.2 ke atas. Yang dipasang satu container kecil (gambarnya sekitar 8 MB). DSM, Synology Photos, dan foto yang sudah ada tidak diubah.
+Untuk DSM 7.2 ke atas. Yang dipasang satu container kecil (gambarnya sekitar 8 MB, untuk prosesor Intel, AMD, dan ARM). DSM, Synology Photos, dan foto yang sudah ada tidak diubah.
 
 ## Yang perlu ada
 

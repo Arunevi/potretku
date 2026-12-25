@@ -8,13 +8,20 @@ permissions:
 concurrency:
   group: rilis-nas
 
+env:
+  IMAGE: ghcr.io/arunevi/potretku-nas
+
 jobs:
   image:
-    name: Image NAS
+    name: Image NAS (${{ matrix.jenis }})
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    env:
-      IMAGE: ghcr.io/arunevi/potretku-nas
+    # Synology ada yang berprosesor Intel atau AMD, dan ada yang ARM.
+    strategy:
+      matrix:
+        include:
+          - { jenis: amd64, mesin: ubuntu-latest }
+          - { jenis: arm64, mesin: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.mesin }}
     steps:
       - uses: actions/checkout@v5
       - run: cargo test --locked --release -p potretku-nas -p potretku-sync
@@ -26,16 +33,31 @@ jobs:
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=$versi" \
-            -t "$IMAGE:$versi" -t "$IMAGE:latest" .
-          alat/uji_image_nas.sh "$IMAGE:$versi"
+            -t "$IMAGE:$versi-${{ matrix.jenis }}" .
+          alat/uji_image_nas.sh "$IMAGE:$versi-${{ matrix.jenis }}"
       - name: Terbitkan
         env:
           TOKEN: ${{ github.token }}
         run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           if docker manifest inspect "$IMAGE:$VERSI" > /dev/null 2>&1; then
             echo "Versi $VERSI sudah pernah terbit. Naikkan dulu di nas/Cargo.toml." >&2
             exit 1
           fi
+          docker push "$IMAGE:$VERSI-${{ matrix.jenis }}"
+
+  gabung:
+    name: Satu nama untuk semua prosesor
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          versi=$(sed -nE '0,/^version/s/^version = "([^"]+)".*/\1/p' nas/Cargo.toml)
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:$VERSI"
-          docker push "$IMAGE:latest"
+          for n in "$versi" latest; do
+            docker buildx imagetools create -t "$IMAGE:$n" "$IMAGE:$versi-amd64" "$IMAGE:$versi-arm64"
+          done
+          docker buildx imagetools inspect "$IMAGE:latest"
