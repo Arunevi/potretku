@@ -88,6 +88,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             rustup target add x86_64-apple-darwin aarch64-apple-darwin
             T=../target/universal-apple-darwin/release/bundle
+            rm -rf "$T"
             $TAURI build --ci --target universal-apple-darwin --bundles app,dmg --features uji
             cp "$T"/dmg/*.dmg "$RUNNER_TEMP/satu/"
             # Versi pura-pura yang lebih baru, untuk menguji pembaruan dari dalam aplikasi.
@@ -95,6 +96,7 @@ jobs:
             tar -czf "$RUNNER_TEMP/dua/Potretku-9.9.9-mac.tar.gz" -C "$T/macos" Potretku.app
           else
             T=../target/release/bundle/nsis
+            rm -rf "$T"
             $TAURI build --ci --features uji
             cp "$T"/*-setup.exe "$RUNNER_TEMP/satu/"
             rm "$T"/*-setup.exe
