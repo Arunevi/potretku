@@ -56,6 +56,7 @@ private const val VIDEOS = "sync.video"
 private const val PAUSED = "sync.jeda"
 private const val ONCE = "sync.sekali"
 private const val KEPT = "sync.baterai"
+private const val WARNED = "sync.diingatkan"
 
 /** Kiriman sebesar ini dititipkan ke Android sebagai transfer milik pengguna, supaya tidak berhenti saat Potretku ditutup. */
 private const val LARGE = 60_000_000L
@@ -367,7 +368,12 @@ class AndroidSyncer(
         if (!mayAsk()) return null
         if (state.queued > state.troubled) SyncJobs.soon(context, rules.value)
         val days = (now() - state.lastDone) / 86_400
-        return if (state.queued > 0 && state.lastDone > 0 && days >= 3) "${state.queued} foto belum dikirim ke NAS selama $days hari." else null
+        if (state.queued == 0L || state.lastDone == 0L || days < 1) return null
+        // Diingatkan paling banyak sekali sehari, walau diperiksa beberapa kali.
+        val today = (now() / 86_400).toString()
+        if (io { library.setting(WARNED) } == today) return null
+        io { library.setSetting(WARNED, today) }
+        return "${state.queued} foto belum dikirim ke NAS sejak $days hari lalu."
     }
 
     fun openLink(uri: Uri?) {
