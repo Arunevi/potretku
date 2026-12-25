@@ -133,6 +133,7 @@ fun GridPage(
                 ) {
                     if (root) Column {
                         Spacer(Modifier.height(bar))
+                        UpdateCard(app, Modifier.padding(bottom = 10.dp))
                         if (app.memories && memories.isNotEmpty()) MemoryRow(app, memories, Modifier.padding(bottom = 6.dp))
                     } else {
                         PageHead(app, page, grid.timeline, loaded, source, title, album, bar)
