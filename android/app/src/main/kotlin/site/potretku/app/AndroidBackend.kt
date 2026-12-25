@@ -86,7 +86,7 @@ class AndroidBackend(private val context: Context) : Backend {
     private var activity: MainActivity? = null
     private var idle: Job? = null
     private val scanning = Mutex()
-    override val syncer = AndroidSyncer(context, library, scope, { access.value }, { locationAccess.value }, { rescan() }, { revision.intValue++ })
+    override val syncer: AndroidSyncer = AndroidSyncer(context, library, scope, { access.value }, { locationAccess.value }, { rescan() }, { revision.intValue++ })
 
     init {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
