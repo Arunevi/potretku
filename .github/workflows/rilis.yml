@@ -51,4 +51,10 @@ jobs:
           grep -q 'certificate DN: CN=Potretku$' tanda.txt || { echo "APK tidak memakai kunci Potretku." >&2; exit 1; }
           sha256sum "$apk"
           ls -l "$apk"
-          gh release create "v$versi" "$apk" --target "$GITHUB_SHA" --title "Potretku $versi" --notes-file "alat/catatan-rilis/$versi.md"
+          # Bagian perangkat lain dibawa dari daftar terakhir. Hanya 404 yang berarti daftarnya memang belum ada.
+          rilis="https://github.com/$GITHUB_REPOSITORY/releases"
+          kode=$(curl -sSL --retry 3 -o lama.json -w '%{http_code}' "$rilis/latest/download/terbaru.json")
+          case $kode in 200) ;; 404) echo '{}' > lama.json ;; *) echo "Daftar versi lama tidak terbaca ($kode)." >&2; exit 1 ;; esac
+          python3 alat/buat_daftar_versi.py android "$apk" "$versi" "$rilis/download/v$versi/$apk" "alat/catatan-rilis/$versi.md" lama.json > terbaru.json
+          cat terbaru.json
+          gh release create "v$versi" "$apk" terbaru.json --target "$GITHUB_SHA" --title "Potretku $versi" --notes-file "alat/catatan-rilis/$versi.md"

@@ -14,10 +14,11 @@ Yang ada sekarang adalah **Tahap 1, galeri di Android**:
 - Foto mirip, untuk memilih yang terbaik dari jepretan beruntun.
 - Cari dengan kata biasa, misalnya `video Bandung 2022`.
 - Tema terang dan gelap, lima warna, dan pilihan mengurangi gerak.
+- Memperbarui diri: versi baru muncul di atas foto dan dipasang dengan sekali ketuk.
 
 Tanggal, lokasi, dan keterangan yang diubah hanya dicatat di Potretku, file fotonya tetap. Folder terkunci menyembunyikan foto di dalam Potretku saja: filenya tidak dienkripsi, jadi aplikasi galeri lain masih bisa melihatnya.
 
-Potretku tidak meminta izin internet, jadi foto dan lokasinya tidak bisa keluar dari HP lewat aplikasi ini. Membuang dan menghapus foto selalu lewat konfirmasi Android.
+Potretku memakai internet hanya untuk mengambil versi baru dari halaman Releases repo ini. Foto, lokasi, dan indeksnya tidak dikirim ke mana pun. Membuang dan menghapus foto selalu lewat konfirmasi Android.
 
 Tahap berikutnya adalah sinkron ke NAS, aplikasi komputer, dan pengenalan wajah.
 
@@ -27,6 +28,7 @@ Tahap berikutnya adalah sinkron ke NAS, aplikasi komputer, dan pengenalan wajah.
 |---|---|
 | `core/` | Inti Rust: indeks SQLite, tanggal, tempat, kumpulan peta, dan pencarian. Dipakai bersama oleh HP, komputer, dan NAS. |
 | `sync/` | Bahasa bersama antara HP, komputer, dan NAS. Aturannya di [`docs/aturan-nas.md`](docs/aturan-nas.md). |
+| `nas/` | Layanan kecil untuk NAS yang menerima, mengecek, dan menyimpan foto. [Cara memasangnya di Synology](docs/pasang-di-synology.md). |
 | `android/ui/` | Semua layar, ditulis dengan Compose tanpa kode khusus Android. |
 | `android/app/` | Bagian yang bicara dengan Android: izin, MediaStore, gambar kecil, dan video. |
 | `android/pratinjau/` | Menggambar layar `ui` di komputer tanpa Android SDK. |
@@ -42,6 +44,18 @@ cd android && ./gradlew :app:assembleRelease
 ```
 
 APK ada di `android/app/build/outputs/apk/release/`. Setiap push juga dibangun di GitHub Actions, lalu dicoba di emulator dengan 6.000 foto palsu.
+
+### Merilis dan memperbarui
+
+Naikkan `versionName` di `android/app/build.gradle.kts`, tulis `alat/catatan-rilis/<versi>.md`, gabungkan ke `main`, lalu jalankan alur **Rilis**. Baris yang diawali `- ` di catatan itu tampil di aplikasi sebagai daftar yang baru.
+
+Setiap rilis membawa `terbaru.json`, daftar versi terbaru yang alamatnya tidak pernah berubah: `releases/latest/download/terbaru.json`. Isinya satu bagian per perangkat, dan bagian perangkat lain ikut dibawa dari rilis sebelumnya:
+
+```json
+{"android": {"versi": "0.1.1", "kode": 101, "url": "https://…/Potretku-0.1.1.apk", "ukuran": 16707669, "sha256": "…", "baru": ["…"]}}
+```
+
+Aplikasi di HP mengecek daftar itu saat dibuka, paling sering sekali dalam enam jam. File baru dipasang hanya kalau SHA-256-nya cocok dan kunci tanda tangannya sama dengan yang terpasang. Mulai Android 12, pemasangannya tidak bertanya lagi setelah izin memasang diberikan sekali.
 
 ### Kunci tanda tangan
 
