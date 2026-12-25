@@ -1,0 +1,14 @@
+name: Naik NAS
+on: { push: { branches: ["dev/coba-inti-w5n2qd"] } }
+permissions: { contents: read, packages: read }
+jobs:
+  naik:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull -q ghcr.io/arunevi/potretku-nas:0.1.0
+          docker image inspect ghcr.io/arunevi/potretku-nas:0.1.0 -f '{{.Architecture}} {{json .Config.Labels}}'
+          docker build -q -f nas/Dockerfile -t baru .
+          bash naik.sh
