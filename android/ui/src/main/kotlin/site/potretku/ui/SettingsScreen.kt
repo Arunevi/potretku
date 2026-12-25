@@ -63,6 +63,9 @@ fun SettingsScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
                 }
                 ListRow("Folder yang ditampilkan", sub = "Pilih folder yang muncul di layar Foto", glyph = Glyph.Folder, onClick = { app.push(Route.Folders) }) { GlyphIcon(Glyph.Forward, p.ink3, 18.dp) }
             }
+            Group("Cadangan") {
+                ListRow("Sync ke NAS", sub = syncLine(b.syncer.view.value), glyph = Glyph.Cloud, onClick = { app.push(Route.Sync) }) { GlyphIcon(Glyph.Forward, p.ink3, 18.dp) }
+            }
             Group("Rapikan") {
                 ListRow("Foto mirip", sub = "Pilih yang terbaik dari jepretan beruntun", glyph = Glyph.Twins, onClick = { app.push(Route.Similar) }) { GlyphIcon(Glyph.Forward, p.ink3, 18.dp) }
             }
@@ -83,7 +86,7 @@ fun SettingsScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
                 b.scan.value?.let { ListRow("Membaca lokasi foto", glyph = Glyph.Info, sub = "Tersisa ${Fmt.number(it.left)} dari ${Fmt.number(it.total)}") }
             }
             Group("Tentang") {
-                ListRow("Potretku ${b.version}", sub = "Semua foto, lokasi, dan indeks tetap di HP ini. Internet hanya dipakai untuk mengambil versi baru.", glyph = Glyph.Lock)
+                ListRow("Potretku ${b.version}", sub = "Foto hanya keluar dari HP ini ke NAS yang kamu pasangkan sendiri. Selain itu, internet hanya dipakai untuk mengambil versi baru.", glyph = Glyph.Lock)
                 UpdateRow(app)
                 ListRow("Sumber data", sub = "Nama tempat dari GeoNames (CC BY 4.0). Peta dari Natural Earth. Huruf Plus Jakarta Sans (OFL).", glyph = Glyph.Info)
             }
