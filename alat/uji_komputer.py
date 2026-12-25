@@ -153,7 +153,8 @@ def jalankan(apl, uji, lingkungan, gambar, awal, batas, dibuka_pemasang=None, as
             return h
         if l := h.get("letak"):
             s = l["skala"] if MAC else 1
-            seret((l["x"] / s, l["y"] / s), (910, 420))
+            # Jendela Finder tidak bisa sesempit itu, dan bagian kirinya daftar tempat, bukan isi foldernya.
+            seret((l["x"] / s, l["y"] / s), (1110, 420) if MAC else (910, 420))
             for _ in range(20):
                 time.sleep(0.5)
                 sampai = [f for f in tujuan.iterdir() if not f.name.startswith(".")]
