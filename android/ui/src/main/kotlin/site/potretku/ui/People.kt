@@ -227,7 +227,8 @@ fun portraitPart(face: Rect, w: Int, h: Int): Rect {
     var tall = maxOf(fh * 1.75f, fw * 1.75f / PORTRAIT)
     tall = minOf(tall, h.toFloat(), w / PORTRAIT)
     val wide = tall * PORTRAIT
-    val left = (face.center.x * w - wide / 2).coerceIn(0f, w - wide)
-    val top = (face.center.y * h - tall * 0.5f).coerceIn(0f, h - tall)
-    return Rect(left / w, top / h, (left + wide) / w, (top + tall) / h)
+    // Pembulatan bisa membuat sisanya sedikit di bawah nol.
+    val left = (face.center.x * w - wide / 2).coerceIn(0f, maxOf(0f, w - wide))
+    val top = (face.center.y * h - tall * 0.5f).coerceIn(0f, maxOf(0f, h - tall))
+    return Rect(left / w, top / h, minOf(1f, (left + wide) / w), minOf(1f, (top + tall) / h))
 }

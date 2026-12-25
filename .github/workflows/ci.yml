@@ -58,7 +58,7 @@ jobs:
           for w in 400 500 600 700 800; do cp android/app/src/main/res/font/jakarta_${w/400/500}.ttf /tmp/pjs-$w.ttf; done
       - name: Gambar semua layar
         run: |
-          gradle -p android/pratinjau --console=plain installDist
+          gradle -p android/pratinjau --console=plain test installDist
           export POTRETKU_CONTOH="$PWD/contoh"
           hasil="$PWD/pratinjau"
           cd android/pratinjau

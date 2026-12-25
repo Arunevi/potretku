@@ -72,7 +72,7 @@ echo "== halaman orang dan kotak wajah"
 sleep 4
 klik "Contoh Satu"
 shot w06-halaman 2.5
-tap $((W * 15 / 100)) $((H * 72 / 100))
+tap $((W * 13 / 100)) $((H * 60 / 100))
 sleep 2.5
 klik "Tampilkan nama"
 shot w07-kotak 2

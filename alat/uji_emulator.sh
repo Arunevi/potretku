@@ -100,6 +100,9 @@ shot 14-buang 1.5
 shot 15-konfirmasi-android 2.5
 klik Allow
 shot 16-setelah-dibuang 2
+# Gulir ke atas sedikit supaya bilah bawah muncul lagi.
+adb shell input swipe $X $((H * 4 / 10)) $X $((H * 6 / 10)) 200
+sleep 1.5
 klik Album
 sleep 1
 klik Sampah
