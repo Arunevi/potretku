@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core"]
+members = ["core", "sync"]
 # Aplikasi komputer punya ruang kerja sendiri, supaya HP dan NAS tidak ikut mengunduh pustakanya.
 exclude = ["komputer"]
 
