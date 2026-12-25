@@ -67,7 +67,10 @@ pub fn taken_from_name(name: &str) -> Option<i64> {
 impl PhotoIndex {
     /// Ukuran sebenarnya, yang baru diketahui setelah gambarnya dibuka.
     pub fn set_dimensions(&self, media_id: i64, width: i32, height: i32) -> Result<()> {
-        lock(&self.writer).execute("UPDATE photo SET width = ?, height = ? WHERE media_id = ?", params![width, height, media_id])?;
+        lock(&self.writer).execute(
+            "UPDATE photo SET width = ?, height = ? WHERE media_id = ?",
+            params![width, height, media_id],
+        )?;
         Ok(())
     }
 
@@ -76,7 +79,8 @@ impl PhotoIndex {
         let mut c = lock(&self.writer);
         let tx = c.transaction()?;
         for id in ids {
-            tx.prepare_cached("UPDATE photo SET trashed = ? WHERE id = ?")?.execute(params![on, id])?;
+            tx.prepare_cached("UPDATE photo SET trashed = ? WHERE id = ?")?
+                .execute(params![on, id])?;
         }
         tx.commit()?;
         Ok(())
@@ -93,7 +97,11 @@ impl PhotoIndex {
             spot: [f32; 2],
             flags: u16,
         }
-        let place: std::collections::HashMap<i64, i32> = folder_ids.iter().enumerate().map(|(i, b)| (*b, i as i32)).collect();
+        let place: std::collections::HashMap<i64, i32> = folder_ids
+            .iter()
+            .enumerate()
+            .map(|(i, b)| (*b, i as i32))
+            .collect();
         let c = lock(&self.reader);
         let mut s = c.prepare_cached(
             "SELECT id, taken, bucket_id, duration_ms, color, place_id, width, height, lat, lon,
@@ -114,7 +122,12 @@ impl PhotoIndex {
                         r.get(6)?,
                         r.get(7)?,
                     ],
-                    spot: [8, 9].map(|i| r.get::<_, Option<f64>>(i).ok().flatten().map_or(f32::NAN, |v| v as f32)),
+                    spot: [8, 9].map(|i| {
+                        r.get::<_, Option<f64>>(i)
+                            .ok()
+                            .flatten()
+                            .map_or(f32::NAN, |v| v as f32)
+                    }),
                     flags: r.get(10)?,
                 })
             })?
@@ -136,7 +149,8 @@ impl PhotoIndex {
     pub fn labels(&self) -> Result<Vec<(i64, String, Option<String>)>> {
         let c = lock(&self.reader);
         let mut s = c.prepare_cached("SELECT id, name, caption FROM photo WHERE gone = 0")?;
-        Ok(s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?)
+        Ok(s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn place_names(&self) -> Result<Vec<PlaceName>> {
@@ -145,7 +159,13 @@ impl PhotoIndex {
             "SELECT id, name, region, country, country_en FROM place WHERE id IN (SELECT place_id FROM photo WHERE gone = 0)",
         )?;
         let v = s.query_map([], |r| {
-            Ok(PlaceName { id: r.get(0)?, name: r.get(1)?, region: r.get(2)?, country: r.get(3)?, country_en: r.get(4)? })
+            Ok(PlaceName {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                region: r.get(2)?,
+                country: r.get(3)?,
+                country_en: r.get(4)?,
+            })
         })?;
         Ok(v.collect::<rusqlite::Result<_>>()?)
     }
@@ -153,10 +173,18 @@ impl PhotoIndex {
     pub fn album_contents(&self) -> Result<Vec<AlbumContent>> {
         let c = lock(&self.reader);
         let mut out: Vec<AlbumContent> = c
-            .prepare_cached("SELECT id, name, cover, rule FROM album ORDER BY created DESC, id DESC")?
+            .prepare_cached(
+                "SELECT id, name, cover, rule FROM album ORDER BY created DESC, id DESC",
+            )?
             .query_map([], |r| {
                 let rule: Option<String> = r.get(3)?;
-                Ok(AlbumContent { id: r.get(0)?, name: r.get(1)?, cover: r.get(2)?, rule: rule.map(|r| SmartRule::parse(&r)), photos: vec![] })
+                Ok(AlbumContent {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    cover: r.get(2)?,
+                    rule: rule.map(|r| SmartRule::parse(&r)),
+                    photos: vec![],
+                })
             })?
             .collect::<rusqlite::Result<_>>()?;
         for a in out.iter_mut().filter(|a| a.rule.is_none()) {
@@ -186,14 +214,18 @@ impl PhotoIndex {
         let mut s = c.prepare_cached(
             "SELECT id, media_id, path, name, mime, modified, size, trashed FROM photo WHERE media_id IS NOT NULL AND substr(path, 1, length(?1)) = ?1",
         )?;
-        Ok(s.query_map([prefix], located_row)?.collect::<rusqlite::Result<_>>()?)
+        Ok(s.query_map([prefix], located_row)?
+            .collect::<rusqlite::Result<_>>()?)
     }
 
     /// Nomor foto untuk tiap nomor media, urutannya sama.
     pub fn ids_of(&self, media_ids: &[i64]) -> Result<Vec<Option<i64>>> {
         let c = lock(&self.reader);
         let mut s = c.prepare_cached("SELECT id FROM photo WHERE media_id = ?")?;
-        media_ids.iter().map(|m| Ok(s.query_row([m], |r| r.get(0)).optional()?)).collect()
+        media_ids
+            .iter()
+            .map(|m| Ok(s.query_row([m], |r| r.get(0)).optional()?))
+            .collect()
     }
 }
 

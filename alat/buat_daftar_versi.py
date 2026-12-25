@@ -3,11 +3,13 @@
 
 Pakai: buat_daftar_versi.py <perangkat> <file> <versi> <url> <catatan.md> [daftar lama] > terbaru.json
 
-Satu daftar berisi semua perangkat ("android", nanti misalnya "mac-arm64"). Setiap rilis membawa
-bagian perangkat lain dari daftar lama, jadi rilis HP tidak menghapus versi komputer dan sebaliknya.
+Satu daftar berisi semua perangkat ("android", "mac", "windows"). Setiap rilis membawa bagian
+perangkat lain dari daftar lama, jadi rilis HP tidak menghapus versi komputer dan sebaliknya.
+Tanda tangan untuk aplikasi komputer diambil dari TANDA (lihat tanda_komputer.py).
 """
 import hashlib
 import json
+import os
 import re
 import sys
 
@@ -22,4 +24,6 @@ if not baru:
 
 daftar = json.load(open(lama[0])) if lama else {}
 daftar[perangkat] = {"versi": versi, "kode": kode, "url": url, "ukuran": len(isi), "sha256": hashlib.sha256(isi).hexdigest(), "baru": baru}
+if tanda := os.environ.get("TANDA"):
+    daftar[perangkat]["tanda"] = tanda
 json.dump(daftar, sys.stdout, ensure_ascii=False, indent=1)

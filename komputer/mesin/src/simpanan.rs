@@ -39,7 +39,10 @@ impl Simpanan {
             )?;
             Ok(c)
         };
-        Ok(Self { tulis: Mutex::new(sambung()?), baca: Mutex::new(sambung()?) })
+        Ok(Self {
+            tulis: Mutex::new(sambung()?),
+            baca: Mutex::new(sambung()?),
+        })
     }
 
     pub fn kecil(&self, media: i64, versi: i64) -> Hasil<Isi> {
@@ -56,13 +59,20 @@ impl Simpanan {
 
     /// `None` mencatat bahwa file ini tidak bisa dibuka, supaya tidak dicoba terus.
     pub fn simpan(&self, media: i64, versi: i64, isi: Option<(&[u8], &Gambar)>) -> Hasil<()> {
-        let mikro = isi.map(|(_, g)| g.ubah_ukuran(PETAK, PETAK).and_then(|m| m.jpeg(72))).transpose()?;
+        let mikro = isi
+            .map(|(_, g)| g.ubah_ukuran(PETAK, PETAK).and_then(|m| m.jpeg(72)))
+            .transpose()?;
         let mut c = kunci(&self.tulis);
         let tx = c.transaction()?;
-        tx.prepare_cached("INSERT OR REPLACE INTO gambar VALUES(?,?,?)")?.execute(params![media, versi, isi.map(|i| i.0)])?;
+        tx.prepare_cached("INSERT OR REPLACE INTO gambar VALUES(?,?,?)")?
+            .execute(params![media, versi, isi.map(|i| i.0)])?;
         match mikro {
-            Some(m) => tx.prepare_cached("INSERT OR REPLACE INTO mikro VALUES(?,?)")?.execute(params![media, m])?,
-            None => tx.prepare_cached("DELETE FROM mikro WHERE media = ?")?.execute([media])?,
+            Some(m) => tx
+                .prepare_cached("INSERT OR REPLACE INTO mikro VALUES(?,?)")?
+                .execute(params![media, m])?,
+            None => tx
+                .prepare_cached("DELETE FROM mikro WHERE media = ?")?
+                .execute([media])?,
         };
         tx.commit()?;
         Ok(())
@@ -71,17 +81,24 @@ impl Simpanan {
     pub fn versi_semua(&self) -> Hasil<std::collections::HashMap<i64, i64>> {
         let c = kunci(&self.baca);
         let mut s = c.prepare("SELECT media, versi FROM gambar")?;
-        Ok(s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
+        Ok(s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?)
     }
 
     /// Membuang gambar kecil milik foto yang sudah tidak tercatat.
     pub fn rapikan(&self, ada: &std::collections::HashSet<i64>) -> Hasil<usize> {
-        let sisa: Vec<i64> = self.versi_semua()?.into_keys().filter(|m| !ada.contains(m)).collect();
+        let sisa: Vec<i64> = self
+            .versi_semua()?
+            .into_keys()
+            .filter(|m| !ada.contains(m))
+            .collect();
         let mut c = kunci(&self.tulis);
         let tx = c.transaction()?;
         for m in &sisa {
-            tx.prepare_cached("DELETE FROM gambar WHERE media = ?")?.execute([m])?;
-            tx.prepare_cached("DELETE FROM mikro WHERE media = ?")?.execute([m])?;
+            tx.prepare_cached("DELETE FROM gambar WHERE media = ?")?
+                .execute([m])?;
+            tx.prepare_cached("DELETE FROM mikro WHERE media = ?")?
+                .execute([m])?;
         }
         tx.commit()?;
         Ok(sisa.len())
@@ -90,12 +107,24 @@ impl Simpanan {
     /// Satu lembar berisi 256 foto. `media[i]` mengisi petak ke-i.
     pub fn lembar(&self, media: &[Option<i64>]) -> Hasil<Vec<u8>> {
         let sisi = PETAK * LEMBAR;
-        let mut g = Gambar { lebar: sisi, tinggi: sisi, rgb: vec![128; (sisi * sisi * 3) as usize] };
+        let mut g = Gambar {
+            lebar: sisi,
+            tinggi: sisi,
+            rgb: vec![128; (sisi * sisi * 3) as usize],
+        };
         let c = kunci(&self.baca);
         let mut s = c.prepare_cached("SELECT isi FROM mikro WHERE media = ?")?;
-        for (i, m) in media.iter().enumerate().filter_map(|(i, m)| m.map(|m| (i as u32, m))) {
-            let Some(b) = s.query_row([m], |r| r.get::<_, Vec<u8>>(0)).optional()? else { continue };
-            let Ok(p) = Gambar::dari_jpeg(&b) else { continue };
+        for (i, m) in media
+            .iter()
+            .enumerate()
+            .filter_map(|(i, m)| m.map(|m| (i as u32, m)))
+        {
+            let Some(b) = s.query_row([m], |r| r.get::<_, Vec<u8>>(0)).optional()? else {
+                continue;
+            };
+            let Ok(p) = Gambar::dari_jpeg(&b) else {
+                continue;
+            };
             let (x, y) = (i % LEMBAR * PETAK, i / LEMBAR * PETAK);
             for r in 0..PETAK.min(p.tinggi) {
                 let ke = (((y + r) * sisi + x) * 3) as usize;

@@ -39,11 +39,18 @@ pub async fn nyalakan(mesin: Arc<Mesin>, halaman: Halaman) -> Hasil<Layanan> {
     let kode: String = {
         use rand::Rng;
         let mut r = rand::rng();
-        (0..32).map(|_| char::from_digit(r.random_range(0..16), 16).unwrap()).collect()
+        (0..32)
+            .map(|_| char::from_digit(r.random_range(0..16), 16).unwrap())
+            .collect()
     };
     let l = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await?;
     let alamat = format!("http://{}/{kode}/", l.local_addr()?);
-    let isi = Isi { mesin, halaman, kode: kode.into(), giliran: Arc::new(tokio::sync::Semaphore::new(4)) };
+    let isi = Isi {
+        mesin,
+        halaman,
+        kode: kode.into(),
+        giliran: Arc::new(tokio::sync::Semaphore::new(4)),
+    };
     let r = Router::new()
         .route("/{kode}/", get(utama))
         .route("/{kode}/h/{*nama}", get(berkas))
@@ -66,34 +73,63 @@ type Jawab = Response<Body>;
 fn tolak(s: StatusCode, pesan: &str) -> Jawab {
     let mut r = Response::new(Body::from(json!({ "galat": pesan }).to_string()));
     *r.status_mut() = s;
-    r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    r.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json"),
+    );
     r
 }
 
 fn kirim(jenis: &str, b: impl Into<Body>, simpan: bool) -> Jawab {
     let mut r = Response::new(b.into());
     let h = r.headers_mut();
-    h.insert(header::CONTENT_TYPE, HeaderValue::from_str(jenis).unwrap_or(HeaderValue::from_static("application/octet-stream")));
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(if simpan { "private, max-age=31536000, immutable" } else { "no-store" }));
-    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_str(jenis)
+            .unwrap_or(HeaderValue::from_static("application/octet-stream")),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(if simpan {
+            "private, max-age=31536000, immutable"
+        } else {
+            "no-store"
+        }),
+    );
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
     r
 }
 
 impl Isi {
     fn sah(&self, kode: &str) -> Result<(), Jawab> {
-        if kode.len() == self.kode.len() && kode.bytes().zip(self.kode.bytes()).fold(0, |a, (x, y)| a | (x ^ y)) == 0 {
+        if kode.len() == self.kode.len()
+            && kode
+                .bytes()
+                .zip(self.kode.bytes())
+                .fold(0, |a, (x, y)| a | (x ^ y))
+                == 0
+        {
             Ok(())
         } else {
             Err(tolak(StatusCode::NOT_FOUND, "Tidak ada."))
         }
     }
 
-    async fn kerjakan<T: Send + 'static>(&self, f: impl FnOnce(&Arc<Mesin>) -> Hasil<T> + Send + 'static) -> Result<T, Jawab> {
+    async fn kerjakan<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&Arc<Mesin>) -> Hasil<T> + Send + 'static,
+    ) -> Result<T, Jawab> {
         let m = self.mesin.clone();
         match tokio::task::spawn_blocking(move || f(&m)).await {
             Ok(Ok(v)) => Ok(v),
             Ok(Err(e)) => Err(tolak(StatusCode::UNPROCESSABLE_ENTITY, &e.0)),
-            Err(_) => Err(tolak(StatusCode::INTERNAL_SERVER_ERROR, "Ada kesalahan di Potretku.")),
+            Err(_) => Err(tolak(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Ada kesalahan di Potretku.",
+            )),
         }
     }
 }
@@ -131,10 +167,19 @@ async fn berkas(State(s): State<Isi>, Path((kode, nama)): Path<(String, String)>
     }))
 }
 
-async fn api(State(s): State<Isi>, Path((kode, nama)): Path<(String, String)>, isi: Bytes) -> Jawab {
+async fn api(
+    State(s): State<Isi>,
+    Path((kode, nama)): Path<(String, String)>,
+    isi: Bytes,
+) -> Jawab {
     let r = async {
         s.sah(&kode)?;
-        let v: Value = if isi.is_empty() { Value::Null } else { serde_json::from_slice(&isi).map_err(|_| tolak(StatusCode::BAD_REQUEST, "Isi permintaan tidak dikenali."))? };
+        let v: Value = if isi.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&isi)
+                .map_err(|_| tolak(StatusCode::BAD_REQUEST, "Isi permintaan tidak dikenali."))?
+        };
         let h = s.kerjakan(move |m| m.panggil(&nama, v)).await?;
         Ok(kirim("application/json", h.to_string(), false))
     };
@@ -144,7 +189,11 @@ async fn api(State(s): State<Isi>, Path((kode, nama)): Path<(String, String)>, i
 async fn semua(State(s): State<Isi>, Path(kode): Path<String>) -> Jawab {
     let r = async {
         s.sah(&kode)?;
-        Ok(kirim("application/octet-stream", s.kerjakan(|m| m.semua()).await?, false))
+        Ok(kirim(
+            "application/octet-stream",
+            s.kerjakan(|m| m.semua()).await?,
+            false,
+        ))
     };
     satukan(r.await)
 }
@@ -153,7 +202,11 @@ async fn kecil(State(s): State<Isi>, Path((kode, id)): Path<(String, i64)>) -> J
     let r = async {
         s.sah(&kode)?;
         let _g = s.giliran.acquire().await;
-        Ok(kirim("image/jpeg", s.kerjakan(move |m| m.kecil(&m.satu(id)?)).await?, true))
+        Ok(kirim(
+            "image/jpeg",
+            s.kerjakan(move |m| m.kecil(&m.satu(id)?)).await?,
+            true,
+        ))
     };
     satukan(r.await)
 }
@@ -169,7 +222,10 @@ async fn lembar(State(s): State<Isi>, Path((kode, n)): Path<(String, i64)>) -> J
 
 /// Bisa dibuka langsung oleh WebKit dan Chromium.
 fn dikenal_web(mime: &str) -> bool {
-    matches!(mime, "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/bmp")
+    matches!(
+        mime,
+        "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/bmp"
+    )
 }
 
 async fn besar(State(s): State<Isi>, Path((kode, id)): Path<(String, i64)>, h: HeaderMap) -> Jawab {
@@ -191,7 +247,11 @@ async fn file(State(s): State<Isi>, Path((kode, id)): Path<(String, i64)>, h: He
         s.sah(&kode)?;
         let l = s.kerjakan(move |m| m.satu(id)).await?;
         // Chromium menolak video/quicktime, padahal isinya sama dengan MP4.
-        let mime = if l.mime == "video/quicktime" { "video/mp4" } else { &l.mime };
+        let mime = if l.mime == "video/quicktime" {
+            "video/mp4"
+        } else {
+            &l.mime
+        };
         sebagian(alamat(&l), 0, mime, &h).await
     };
     satukan(r.await)
@@ -204,7 +264,8 @@ async fn gerak(State(s): State<Isi>, Path((kode, id)): Path<(String, i64)>, h: H
         let (p, awal) = s
             .kerjakan(move |m| {
                 let p = alamat(&m.satu(id)?);
-                let awal = potretku_core::motion_offset_in(&mut std::fs::File::open(&p)?).ok_or(Galat("Foto ini tidak punya video.".into()))?;
+                let awal = potretku_core::motion_offset_in(&mut std::fs::File::open(&p)?)
+                    .ok_or(Galat("Foto ini tidak punya video.".into()))?;
                 Ok((p, awal))
             })
             .await?;
@@ -215,14 +276,30 @@ async fn gerak(State(s): State<Isi>, Path((kode, id)): Path<(String, i64)>, h: H
 
 /// Isi file mulai dari `awal`, dengan dukungan `Range` supaya video bisa digeser.
 async fn sebagian(p: PathBuf, awal: u64, mime: &str, h: &HeaderMap) -> Result<Jawab, Jawab> {
-    let hilang = |_| tolak(StatusCode::NOT_FOUND, "File aslinya tidak ditemukan. Mungkin disknya sedang tidak tersambung.");
+    let hilang = |_| {
+        tolak(
+            StatusCode::NOT_FOUND,
+            "File aslinya tidak ditemukan. Mungkin disknya sedang tidak tersambung.",
+        )
+    };
     let mut f = tokio::fs::File::open(&p).await.map_err(hilang)?;
-    let panjang = f.metadata().await.map_err(hilang)?.len().saturating_sub(awal);
-    let minta = h.get(header::RANGE).and_then(|r| r.to_str().ok()).and_then(|r| rentang(r, panjang));
+    let panjang = f
+        .metadata()
+        .await
+        .map_err(hilang)?
+        .len()
+        .saturating_sub(awal);
+    let minta = h
+        .get(header::RANGE)
+        .and_then(|r| r.to_str().ok())
+        .and_then(|r| rentang(r, panjang));
     let (a, b) = match minta {
         Some(Err(())) => {
             let mut r = tolak(StatusCode::RANGE_NOT_SATISFIABLE, "Di luar isi file.");
-            r.headers_mut().insert(header::CONTENT_RANGE, HeaderValue::from_str(&format!("bytes */{panjang}")).unwrap());
+            r.headers_mut().insert(
+                header::CONTENT_RANGE,
+                HeaderValue::from_str(&format!("bytes */{panjang}")).unwrap(),
+            );
             return Err(r);
         }
         Some(Ok(x)) => x,
@@ -235,7 +312,10 @@ async fn sebagian(p: PathBuf, awal: u64, mime: &str, h: &HeaderMap) -> Result<Ja
     k.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     k.insert(header::CONTENT_LENGTH, HeaderValue::from(b - a));
     if minta.is_some() {
-        k.insert(header::CONTENT_RANGE, HeaderValue::from_str(&format!("bytes {a}-{}/{panjang}", b - 1)).unwrap());
+        k.insert(
+            header::CONTENT_RANGE,
+            HeaderValue::from_str(&format!("bytes {a}-{}/{panjang}", b - 1)).unwrap(),
+        );
         *r.status_mut() = StatusCode::PARTIAL_CONTENT;
     }
     Ok(r)
@@ -247,7 +327,10 @@ fn rentang(r: &str, n: u64) -> Option<Result<(u64, u64), ()>> {
     let (a, b) = match (a.trim(), b.trim()) {
         ("", b) => (n.saturating_sub(b.parse().ok()?), n),
         (a, "") => (a.parse().ok()?, n),
-        (a, b) => (a.parse().ok()?, b.parse::<u64>().ok()?.saturating_add(1).min(n)),
+        (a, b) => (
+            a.parse().ok()?,
+            b.parse::<u64>().ok()?.saturating_add(1).min(n),
+        ),
     };
     Some(if a < b { Ok((a, b)) } else { Err(()) })
 }

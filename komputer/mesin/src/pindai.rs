@@ -17,8 +17,26 @@ use crate::{Hasil, Mesin, Sumber, video};
 fn dilewati(nama: &str) -> bool {
     let n = nama.to_lowercase();
     n.starts_with('.')
-        || matches!(n.as_str(), "@eadir" | "#recycle" | "#snapshot" | "$recycle.bin" | "system volume information" | "node_modules" | "__macosx")
-        || [".photoslibrary", ".photolibrary", ".aplibrary", ".app", ".lrdata", ".migratedphotolibrary"].iter().any(|a| n.ends_with(a))
+        || matches!(
+            n.as_str(),
+            "@eadir"
+                | "#recycle"
+                | "#snapshot"
+                | "$recycle.bin"
+                | "system volume information"
+                | "node_modules"
+                | "__macosx"
+        )
+        || [
+            ".photoslibrary",
+            ".photolibrary",
+            ".aplibrary",
+            ".app",
+            ".lrdata",
+            ".migratedphotolibrary",
+        ]
+        .iter()
+        .any(|a| n.ends_with(a))
 }
 
 pub fn jenis(nama: &str) -> Option<&'static str> {
@@ -69,7 +87,9 @@ pub fn telusuri(akar: &Path, tiap: &mut dyn FnMut(Temuan)) -> Vec<PathBuf> {
             continue;
         };
         for e in isi.flatten() {
-            let Ok(nama) = e.file_name().into_string() else { continue };
+            let Ok(nama) = e.file_name().into_string() else {
+                continue;
+            };
             let Ok(t) = e.file_type() else { continue };
             if t.is_dir() {
                 if !dilewati(&nama) {
@@ -80,8 +100,18 @@ pub fn telusuri(akar: &Path, tiap: &mut dyn FnMut(Temuan)) -> Vec<PathBuf> {
                 && let Ok(m) = e.metadata()
                 && m.len() > 0
             {
-                let diubah = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
-                tiap(Temuan { folder: d.clone(), nama, mime, besar: m.len() as i64, diubah });
+                let diubah = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_secs() as i64);
+                tiap(Temuan {
+                    folder: d.clone(),
+                    nama,
+                    mime,
+                    besar: m.len() as i64,
+                    diubah,
+                });
             }
         }
     }
@@ -90,7 +120,12 @@ pub fn telusuri(akar: &Path, tiap: &mut dyn FnMut(Temuan)) -> Vec<PathBuf> {
 
 /// Detik Unix menjadi jam dinding di komputer ini.
 pub fn lokal(unix: i64) -> i64 {
-    unix + i64::from(Local.timestamp_opt(unix, 0).single().map_or(0, |t| t.offset().fix().local_minus_utc()))
+    unix + i64::from(
+        Local
+            .timestamp_opt(unix, 0)
+            .single()
+            .map_or(0, |t| t.offset().fix().local_minus_utc()),
+    )
 }
 
 /// `2022/12` lebih jelas daripada `12`, jadi folder yang namanya hanya angka membawa nama induknya.
@@ -99,7 +134,10 @@ fn nama_folder(akar: &Path, folder: &Path) -> String {
     let n = nama(folder).unwrap_or_else(|| folder.to_string_lossy().into_owned());
     if folder != akar
         && n.chars().all(|c| c.is_ascii_digit() || c == '-')
-        && let Some(i) = folder.parent().filter(|p| p.starts_with(akar)).and_then(nama)
+        && let Some(i) = folder
+            .parent()
+            .filter(|p| p.starts_with(akar))
+            .and_then(nama)
     {
         return format!("{i}/{n}");
     }
@@ -180,7 +218,9 @@ fn miring<R: std::io::BufRead + Seek>(r: &mut R) -> bool {
         Err(exif::Error::PartialResult(p)) => p.into_inner().0,
         Err(_) => return false,
     };
-    e.get_field(exif::Tag::Orientation, exif::In::PRIMARY).and_then(|f| f.value.get_uint(0)).is_some_and(|o| (5..=8).contains(&o))
+    e.get_field(exif::Tag::Orientation, exif::In::PRIMARY)
+        .and_then(|f| f.value.get_uint(0))
+        .is_some_and(|o| (5..=8).contains(&o))
 }
 
 impl Mesin {
@@ -210,7 +250,12 @@ impl Mesin {
         self.keadaan.perlu_dibaca.store(0, Relaxed);
         for s in &sumber {
             let akar = PathBuf::from(&s.alamat);
-            let lama: HashMap<i64, Located> = self.indeks.located_under(&dengan_garis(&akar))?.into_iter().map(|l| (l.media_id, l)).collect();
+            let lama: HashMap<i64, Located> = self
+                .indeks
+                .located_under(&dengan_garis(&akar))?
+                .into_iter()
+                .map(|l| (l.media_id, l))
+                .collect();
             if std::fs::read_dir(&akar).is_err() {
                 ada.extend(lama.keys());
                 continue;
@@ -230,7 +275,11 @@ impl Mesin {
             // Folder yang tidak bisa dibuka bukan berarti fotonya sudah tidak ada.
             for g in gagal {
                 let g = dengan_garis(&g);
-                ada.extend(lama.iter().filter(|(_, l)| l.path.starts_with(&g)).map(|(id, _)| *id));
+                ada.extend(
+                    lama.iter()
+                        .filter(|(_, l)| l.path.starts_with(&g))
+                        .map(|(id, _)| *id),
+                );
             }
             self.keadaan.perlu_dibaca.fetch_add(baru.len(), Relaxed);
             // Yang terbaru dibaca lebih dulu, supaya layar cepat terisi.
@@ -242,12 +291,23 @@ impl Mesin {
                     break;
                 }
                 let n = kelompok.len();
-                let hasil: Vec<Dibaca> = self.pekerja.install(|| kelompok.into_par_iter().map(|(t, id, b)| baca(&akar, t, id, b)).collect());
+                let hasil: Vec<Dibaca> = self.pekerja.install(|| {
+                    kelompok
+                        .into_par_iter()
+                        .map(|(t, id, b)| baca(&akar, t, id, b))
+                        .collect()
+                });
                 let media: Vec<i64> = hasil.iter().map(|h| h.item.media_id).collect();
-                let (item, meta): (Vec<_>, Vec<_>) = hasil.into_iter().map(|h| (h.item, (h.meta, h.ok))).unzip();
+                let (item, meta): (Vec<_>, Vec<_>) =
+                    hasil.into_iter().map(|h| (h.item, (h.meta, h.ok))).unzip();
                 self.indeks.upsert(item)?;
                 let id = self.indeks.ids_of(&media)?;
-                self.indeks.store_meta(id.into_iter().zip(meta).filter_map(|(id, (meta, ok))| Some(MetaRow { id: id?, meta, ok })).collect())?;
+                self.indeks.store_meta(
+                    id.into_iter()
+                        .zip(meta)
+                        .filter_map(|(id, (meta, ok))| Some(MetaRow { id: id?, meta, ok }))
+                        .collect(),
+                )?;
                 self.keadaan.dibaca.fetch_add(n, Relaxed);
                 self.berubah();
             }
@@ -258,7 +318,9 @@ impl Mesin {
         if self.indeks.retain(ada.iter().copied().collect())? > 0 {
             self.berubah();
         }
-        self.keadaan.terakhir.store(chrono::Utc::now().timestamp(), Relaxed);
+        self.keadaan
+            .terakhir
+            .store(chrono::Utc::now().timestamp(), Relaxed);
         self.simpanan.rapikan(&ada)?;
         self.bangunkan();
         Ok(())
@@ -269,7 +331,9 @@ impl Mesin {
 #[cfg(target_os = "macos")]
 pub fn di_jaringan(p: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
-    let Ok(c) = std::ffi::CString::new(p.as_os_str().as_bytes()) else { return false };
+    let Ok(c) = std::ffi::CString::new(p.as_os_str().as_bytes()) else {
+        return false;
+    };
     unsafe {
         let mut s: libc::statfs = std::mem::zeroed();
         libc::statfs(c.as_ptr(), &mut s) == 0 && s.f_flags & libc::MNT_LOCAL as u32 == 0
@@ -283,7 +347,9 @@ pub fn di_jaringan(p: &Path) -> bool {
     match p.components().next() {
         Some(Component::Prefix(x)) => match x.kind() {
             Prefix::UNC(..) | Prefix::VerbatimUNC(..) => true,
-            Prefix::Disk(d) | Prefix::VerbatimDisk(d) => unsafe { GetDriveTypeW(&HSTRING::from(format!("{}:\\", d as char))) == 4 },
+            Prefix::Disk(d) | Prefix::VerbatimDisk(d) => unsafe {
+                GetDriveTypeW(&HSTRING::from(format!("{}:\\", d as char))) == 4
+            },
             _ => false,
         },
         _ => false,

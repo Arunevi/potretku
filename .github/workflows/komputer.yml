@@ -1,0 +1,102 @@
+# Aplikasi komputer dibangun, dipasang, dipakai, dan diperbarui di Mac dan Windows sungguhan.
+name: Komputer
+on:
+  push:
+    branches: ["dev/**", main]
+    paths: ["komputer/**", "core/**", "sync/**", "nas/**", "alat/*komputer*", "alat/uji_layar.js", "alat/buat_daftar_versi.py", ".github/workflows/komputer.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mesin:
+    name: Mesin (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            komputer/target
+          key: komputer-mesin-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}
+      - working-directory: komputer
+        run: cargo test --locked -p potretku-gambar -p potretku-mesin
+      - working-directory: komputer
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+  aplikasi:
+    name: Aplikasi (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    env:
+      TAURI: npx --yes @tauri-apps/cli@2.13.1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            komputer/target
+          key: komputer-apl-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: komputer-apl-${{ matrix.os }}-${{ hashFiles('komputer/Cargo.lock') }}-
+      - run: python3 -m pip install --quiet --break-system-packages pillow || python -m pip install --quiet pillow
+      - name: Bangun
+        working-directory: komputer/aplikasi
+        run: |
+          mkdir -p "$RUNNER_TEMP/satu" "$RUNNER_TEMP/dua"
+          if [ "$RUNNER_OS" = macOS ]; then
+            rustup target add x86_64-apple-darwin aarch64-apple-darwin
+            T=../target/universal-apple-darwin/release/bundle
+            $TAURI build --ci --target universal-apple-darwin --bundles app,dmg --features uji
+            cp "$T"/dmg/*.dmg "$RUNNER_TEMP/satu/"
+            # Versi pura-pura yang lebih baru, untuk menguji pembaruan dari dalam aplikasi.
+            $TAURI build --ci --target universal-apple-darwin --bundles app --features uji --config '{"version":"9.9.9"}'
+            tar -czf "$RUNNER_TEMP/dua/Potretku-9.9.9-mac.tar.gz" -C "$T/macos" Potretku.app
+          else
+            T=../target/release/bundle/nsis
+            $TAURI build --ci --features uji
+            cp "$T"/*-setup.exe "$RUNNER_TEMP/satu/"
+            rm "$T"/*-setup.exe
+            $TAURI build --ci --features uji --config '{"version":"9.9.9"}'
+            cp "$T"/*-setup.exe "$RUNNER_TEMP/dua/Potretku-9.9.9-windows.exe"
+          fi
+          ls -l "$RUNNER_TEMP/satu" "$RUNNER_TEMP/dua"
+      - name: Pasang
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            hdiutil attach -nobrowse -mountpoint /tmp/dmg "$RUNNER_TEMP"/satu/*.dmg
+            cp -R /tmp/dmg/Potretku.app /Applications/
+            hdiutil detach /tmp/dmg
+            codesign --verify --deep --strict --verbose=2 /Applications/Potretku.app
+            lipo -archs /Applications/Potretku.app/Contents/MacOS/Potretku
+            echo "APL=/Applications/Potretku.app/Contents/MacOS/Potretku" >> "$GITHUB_ENV"
+          else
+            powershell -Command "Start-Process -Wait -FilePath (Get-Item '$RUNNER_TEMP/satu/*.exe') -ArgumentList '/S'"
+            ls -l "$LOCALAPPDATA/Potretku"
+            echo "APL=$LOCALAPPDATA\\Potretku\\Potretku.exe" >> "$GITHUB_ENV"
+          fi
+      - name: Pakai lalu perbarui
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          py=$(command -v python3 || command -v python)
+          "$py" alat/uji_komputer.py "$APL" "$RUNNER_TEMP/hasil" "$(ls "$RUNNER_TEMP"/dua/*)" 9.9.9
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gambar-${{ runner.os }}
+          path: ${{ runner.temp }}/hasil

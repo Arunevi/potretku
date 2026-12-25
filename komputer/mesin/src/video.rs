@@ -37,8 +37,17 @@ fn kotak<R: Read + Seek>(r: &mut R, mut di: u64, akhir: u64) -> Vec<Kotak> {
         } else if besar == 0 {
             besar = akhir - di;
         }
-        let Some(ujung) = di.checked_add(besar).filter(|u| besar >= kepala && *u <= akhir) else { break };
-        v.push(Kotak { jenis: k[4..8].try_into().unwrap(), awal: di + kepala, akhir: ujung });
+        let Some(ujung) = di
+            .checked_add(besar)
+            .filter(|u| besar >= kepala && *u <= akhir)
+        else {
+            break;
+        };
+        v.push(Kotak {
+            jenis: k[4..8].try_into().unwrap(),
+            awal: di + kepala,
+            akhir: ujung,
+        });
         di = ujung;
     }
     v
@@ -61,13 +70,23 @@ fn u64_di(b: &[u8], p: usize) -> Option<u64> {
 
 pub fn baca<R: Read + Seek>(r: &mut R) -> Info {
     let mut o = Info::default();
-    let Ok(panjang) = r.seek(SeekFrom::End(0)) else { return o };
-    let Some(moov) = kotak(r, 0, panjang).into_iter().find(|k| &k.jenis == b"moov") else { return o };
+    let Ok(panjang) = r.seek(SeekFrom::End(0)) else {
+        return o;
+    };
+    let Some(moov) = kotak(r, 0, panjang)
+        .into_iter()
+        .find(|k| &k.jenis == b"moov")
+    else {
+        return o;
+    };
     for k in kotak(r, moov.awal, moov.akhir) {
         match &k.jenis {
             b"mvhd" => _ = kepala(&isi(r, &k, 120), &mut o),
             b"trak" if o.lebar == 0 => {
-                if let Some(t) = kotak(r, k.awal, k.akhir).iter().find(|t| &t.jenis == b"tkhd") {
+                if let Some(t) = kotak(r, k.awal, k.akhir)
+                    .iter()
+                    .find(|t| &t.jenis == b"tkhd")
+                {
                     _ = jalur(&isi(r, t, 120), &mut o);
                 }
             }
@@ -111,7 +130,9 @@ fn jalur(b: &[u8], o: &mut Info) -> Option<()> {
 fn tanggal_apple(b: &[u8]) -> Option<i64> {
     b.windows(19).find_map(|w| {
         let s = std::str::from_utf8(w).ok()?;
-        chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").ok().map(|t| t.and_utc().timestamp())
+        chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S")
+            .ok()
+            .map(|t| t.and_utc().timestamp())
     })
 }
 
@@ -121,7 +142,12 @@ mod tests {
     use std::io::Cursor;
 
     fn buat(jenis: &[u8; 4], isi: &[u8]) -> Vec<u8> {
-        [&((isi.len() + 8) as u32).to_be_bytes(), jenis.as_slice(), isi].concat()
+        [
+            &((isi.len() + 8) as u32).to_be_bytes(),
+            jenis.as_slice(),
+            isi,
+        ]
+        .concat()
     }
 
     #[test]
@@ -135,21 +161,48 @@ mod tests {
         t[76..80].copy_from_slice(&(1920u32 << 16).to_be_bytes());
         t[80..84].copy_from_slice(&(1080u32 << 16).to_be_bytes());
         let meta = buat(b"meta", b"....creationdate....2023-11-15T05:13:20+0700");
-        let f = [buat(b"ftyp", b"isom"), buat(b"mdat", &[7; 50]), buat(b"moov", &[buat(b"mvhd", &m), buat(b"trak", &buat(b"tkhd", &t)), meta].concat())].concat();
+        let f = [
+            buat(b"ftyp", b"isom"),
+            buat(b"mdat", &[7; 50]),
+            buat(
+                b"moov",
+                &[buat(b"mvhd", &m), buat(b"trak", &buat(b"tkhd", &t)), meta].concat(),
+            ),
+        ]
+        .concat();
         let i = baca(&mut Cursor::new(f));
-        assert_eq!(i, Info { lebar: 1080, tinggi: 1920, lama_ms: 12_500, dibuat: Some(1_700_000_000), dibuat_lokal: Some(1_700_025_200) });
+        assert_eq!(
+            i,
+            Info {
+                lebar: 1080,
+                tinggi: 1920,
+                lama_ms: 12_500,
+                dibuat: Some(1_700_000_000),
+                dibuat_lokal: Some(1_700_025_200)
+            }
+        );
     }
 
     #[test]
     fn isi_rusak_tidak_panik() {
         for n in 0..300usize {
-            let mut b = buat(b"moov", &(0..n).map(|i| (i * 37 + n) as u8).collect::<Vec<_>>());
+            let mut b = buat(
+                b"moov",
+                &(0..n).map(|i| (i * 37 + n) as u8).collect::<Vec<_>>(),
+            );
             baca(&mut Cursor::new(b.clone()));
             b.truncate(n);
             baca(&mut Cursor::new(b));
         }
         for n in 0..90 {
-            baca(&mut Cursor::new(buat(b"moov", &[buat(b"mvhd", &vec![1; n]), buat(b"trak", &buat(b"tkhd", &vec![1; n]))].concat())));
+            baca(&mut Cursor::new(buat(
+                b"moov",
+                &[
+                    buat(b"mvhd", &vec![1; n]),
+                    buat(b"trak", &buat(b"tkhd", &vec![1; n])),
+                ]
+                .concat(),
+            )));
         }
     }
 }

@@ -38,7 +38,10 @@ impl Terbuka {
     /// `w` dan `h` boleh masih rebah, bentuk gambarnya yang menentukan.
     fn baru(gambar: Gambar, w: u32, h: u32) -> Self {
         let rebah = (w > h) != (gambar.lebar > gambar.tinggi) && gambar.lebar != gambar.tinggi;
-        Self { asli: if rebah { (h, w) } else { (w, h) }, gambar }
+        Self {
+            asli: if rebah { (h, w) } else { (w, h) },
+            gambar,
+        }
     }
 }
 
@@ -53,7 +56,9 @@ impl Batas {
     /// Gambar tidak pernah diperbesar.
     pub fn pas(self, w: u32, h: u32) -> (u32, u32) {
         let (w, h) = (w.max(1), h.max(1));
-        let k = (f64::from(self.pendek) / f64::from(w.min(h))).min(f64::from(self.panjang) / f64::from(w.max(h))).min(1.0);
+        let k = (f64::from(self.pendek) / f64::from(w.min(h)))
+            .min(f64::from(self.panjang) / f64::from(w.max(h)))
+            .min(1.0);
         let s = |v: u32| ((f64::from(v) * k).round() as u32).max(1);
         (s(w), s(h))
     }
@@ -81,7 +86,10 @@ pub fn ukuran(path: &Path) -> Option<(u32, u32)> {
 
 fn pustaka(path: &Path, batas: Batas) -> Hasil<Terbuka> {
     let teks = |e: image::ImageError| e.to_string();
-    let mut r = ImageReader::open(path).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?;
+    let mut r = ImageReader::open(path)
+        .map_err(|e| e.to_string())?
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
     let mut batas_memori = image::Limits::default();
     batas_memori.max_alloc = Some(2 << 30);
     r.limits(batas_memori);
@@ -91,7 +99,10 @@ fn pustaka(path: &Path, batas: Batas) -> Hasil<Terbuka> {
     let asli = (g.width(), g.height());
     let (w, h) = batas.pas(asli.0, asli.1);
     let kecil = Gambar::dari(g).ubah_ukuran(w, h)?;
-    let mut d = DynamicImage::ImageRgb8(image::RgbImage::from_raw(kecil.lebar, kecil.tinggi, kecil.rgb).ok_or("ukuran tidak cocok")?);
+    let mut d = DynamicImage::ImageRgb8(
+        image::RgbImage::from_raw(kecil.lebar, kecil.tinggi, kecil.rgb)
+            .ok_or("ukuran tidak cocok")?,
+    );
     d.apply_orientation(arah);
     Ok(Terbuka::baru(Gambar::dari(d), asli.0, asli.1))
 }
@@ -102,7 +113,14 @@ impl Gambar {
         let (lebar, tinggi) = (g.width(), g.height());
         let rgb = if g.color().has_alpha() {
             let a = g.into_rgba8();
-            a.pixels().flat_map(|p| [0, 1, 2].map(|i| ((u32::from(p[i]) * u32::from(p[3]) + 255 * (255 - u32::from(p[3]))) / 255) as u8)).collect()
+            a.pixels()
+                .flat_map(|p| {
+                    [0, 1, 2].map(|i| {
+                        ((u32::from(p[i]) * u32::from(p[3]) + 255 * (255 - u32::from(p[3]))) / 255)
+                            as u8
+                    })
+                })
+                .collect()
         } else {
             g.into_rgb8().into_raw()
         };
@@ -110,7 +128,9 @@ impl Gambar {
     }
 
     pub fn dari_jpeg(b: &[u8]) -> Hasil<Self> {
-        image::load_from_memory_with_format(b, image::ImageFormat::Jpeg).map(Self::dari).map_err(|e| e.to_string())
+        image::load_from_memory_with_format(b, image::ImageFormat::Jpeg)
+            .map(Self::dari)
+            .map_err(|e| e.to_string())
     }
 
     /// Mengecilkan persis ke `w` x `h`, walau bentuknya jadi gepeng.
@@ -119,17 +139,31 @@ impl Gambar {
             return Ok(self.clone());
         }
         let e = |e: &dyn std::fmt::Display| e.to_string();
-        let asal = fr::images::ImageRef::new(self.lebar, self.tinggi, &self.rgb, fr::PixelType::U8x3).map_err(|x| e(&x))?;
+        let asal =
+            fr::images::ImageRef::new(self.lebar, self.tinggi, &self.rgb, fr::PixelType::U8x3)
+                .map_err(|x| e(&x))?;
         let mut hasil = fr::images::Image::new(w, h, fr::PixelType::U8x3);
-        let cara = fr::ResizeOptions::new().resize_alg(fr::ResizeAlg::Convolution(fr::FilterType::CatmullRom));
-        fr::Resizer::new().resize(&asal, &mut hasil, &cara).map_err(|x| e(&x))?;
-        Ok(Self { lebar: w, tinggi: h, rgb: hasil.into_vec() })
+        let cara = fr::ResizeOptions::new()
+            .resize_alg(fr::ResizeAlg::Convolution(fr::FilterType::CatmullRom));
+        fr::Resizer::new()
+            .resize(&asal, &mut hasil, &cara)
+            .map_err(|x| e(&x))?;
+        Ok(Self {
+            lebar: w,
+            tinggi: h,
+            rgb: hasil.into_vec(),
+        })
     }
 
     pub fn jpeg(&self, mutu: u8) -> Hasil<Vec<u8>> {
         let mut b = Vec::with_capacity(self.rgb.len() / 8);
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut b, mutu)
-            .encode(&self.rgb, self.lebar, self.tinggi, image::ExtendedColorType::Rgb8)
+            .encode(
+                &self.rgb,
+                self.lebar,
+                self.tinggi,
+                image::ExtendedColorType::Rgb8,
+            )
             .map_err(|e| e.to_string())?;
         Ok(b)
     }
@@ -147,7 +181,13 @@ impl Gambar {
     /// Sidik 64 bit dari beda terang antar titik, untuk mencari jepretan yang mirip.
     pub fn sidik(&self) -> Hasil<i64> {
         let k = self.ubah_ukuran(9, 8)?;
-        let terang: Vec<u32> = k.rgb.as_chunks::<3>().0.iter().map(|p| u32::from(p[0]) * 299 + u32::from(p[1]) * 587 + u32::from(p[2]) * 114).collect();
+        let terang: Vec<u32> = k
+            .rgb
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|p| u32::from(p[0]) * 299 + u32::from(p[1]) * 587 + u32::from(p[2]) * 114)
+            .collect();
         let mut b = 0u64;
         for y in 0..8 {
             for x in 0..8 {
@@ -164,7 +204,10 @@ mod tests {
 
     #[test]
     fn batas_ukuran() {
-        let b = Batas { pendek: 400, panjang: 1600 };
+        let b = Batas {
+            pendek: 400,
+            panjang: 1600,
+        };
         assert_eq!(b.pas(4000, 3000), (533, 400));
         assert_eq!(b.pas(3000, 4000), (400, 533));
         assert_eq!(b.pas(300, 200), (300, 200));
@@ -173,7 +216,11 @@ mod tests {
 
     #[test]
     fn jpeg_bolak_balik() {
-        let g = Gambar { lebar: 64, tinggi: 48, rgb: [200, 40, 10].repeat(64 * 48) };
+        let g = Gambar {
+            lebar: 64,
+            tinggi: 48,
+            rgb: [200, 40, 10].repeat(64 * 48),
+        };
         let b = Gambar::dari_jpeg(&g.jpeg(90).unwrap()).unwrap();
         assert_eq!((b.lebar, b.tinggi), (64, 48));
         assert!((b.warna() >> 16).abs_diff(200) < 4);
@@ -186,12 +233,21 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let p = d.join("miring.jpg");
         // Kiri merah, kanan biru, lalu ditandai harus diputar 90 derajat searah jarum jam.
-        let mut g = Gambar { lebar: 800, tinggi: 400, rgb: vec![0; 800 * 400 * 3] };
+        let mut g = Gambar {
+            lebar: 800,
+            tinggi: 400,
+            rgb: vec![0; 800 * 400 * 3],
+        };
         for (i, t) in g.rgb.as_chunks_mut::<3>().0.iter_mut().enumerate() {
-            t.copy_from_slice(if i % 800 < 400 { &[230, 20, 20] } else { &[20, 20, 230] });
+            t.copy_from_slice(if i % 800 < 400 {
+                &[230, 20, 20]
+            } else {
+                &[20, 20, 230]
+            });
         }
         let j = g.jpeg(95).unwrap();
-        let tiff = [b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0".as_slice()].concat();
+        let tiff = [b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0".as_slice()]
+            .concat();
         let mut b = j[..2].to_vec();
         b.extend([0xff, 0xe1]);
         b.extend(((tiff.len() + 8) as u16).to_be_bytes());
@@ -199,7 +255,14 @@ mod tests {
         b.extend(&tiff);
         b.extend(&j[2..]);
         std::fs::write(&p, b).unwrap();
-        let t = foto(&p, Batas { pendek: 100, panjang: 1000 }).unwrap();
+        let t = foto(
+            &p,
+            Batas {
+                pendek: 100,
+                panjang: 1000,
+            },
+        )
+        .unwrap();
         assert_eq!(t.asli, (400, 800));
         let k = t.gambar;
         assert_eq!((k.lebar, k.tinggi), (100, 200));
@@ -208,7 +271,16 @@ mod tests {
         assert!(atas[0] > 180 && atas[2] < 80, "atas {atas:?}");
         assert!(bawah[2] > 180 && bawah[0] < 80, "bawah {bawah:?}");
         assert_eq!(ukuran(&p), Some((800, 400)));
-        assert!(foto(&d.join("tidak-ada.jpg"), Batas { pendek: 9, panjang: 9 }).is_err());
+        assert!(
+            foto(
+                &d.join("tidak-ada.jpg"),
+                Batas {
+                    pendek: 9,
+                    panjang: 9
+                }
+            )
+            .is_err()
+        );
         std::fs::remove_dir_all(d).unwrap();
     }
 
@@ -216,7 +288,13 @@ mod tests {
     fn sidik_mirip_dan_beda() {
         let buat = |f: &dyn Fn(u32, u32) -> u8| {
             let rgb = (0..90 * 80).flat_map(|i| [f(i % 90, i / 90); 3]).collect();
-            Gambar { lebar: 90, tinggi: 80, rgb }.sidik().unwrap()
+            Gambar {
+                lebar: 90,
+                tinggi: 80,
+                rgb,
+            }
+            .sidik()
+            .unwrap()
         };
         let a = buat(&|x, y| (x * 2 + y) as u8);
         let b = buat(&|x, y| (x * 2 + y + 6) as u8);

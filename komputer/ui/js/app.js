@@ -33,6 +33,7 @@ let tp
 
 // ---- tema
 const gelapOs = matchMedia('(prefers-color-scheme: dark)')
+let temaJendela = 'ikut'
 export function terapTema() {
   const g = S.tema === 'gelap' || (S.tema === 'ikut' && gelapOs.matches)
   const r = document.documentElement
@@ -45,6 +46,7 @@ export function terapTema() {
   r.dataset.tema = g ? 'gelap' : 'terang'
   r.dataset.aksen = S.aksen
   r.dataset.gerak = S.gerak
+  if (temaJendela !== S.tema) panggil('tema_jendela', { tema: (temaJendela = S.tema) }).catch(() => {})
   setTimeout(() => lapor('tema'), 30)
 }
 

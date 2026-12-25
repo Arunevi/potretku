@@ -33,13 +33,16 @@ struct Link(Arc<Host>);
 impl SyncHost for Link {
     fn open(&self, media_id: i64, _video: bool) -> i32 {
         let p = self.0.files.lock().unwrap().get(&media_id).cloned();
-        p.and_then(|p| fs::File::open(p).ok()).map_or(-1, |f| f.into_raw_fd())
+        p.and_then(|p| fs::File::open(p).ok())
+            .map_or(-1, |f| f.into_raw_fd())
     }
     fn stop(&self) -> bool {
         self.0.stop.load(SeqCst)
     }
     fn progress(&self, p: SyncProgress) {
-        if p.step == SyncStep::Sending && self.0.stop_at.lock().unwrap().is_some_and(|n| p.done >= n) {
+        if p.step == SyncStep::Sending
+            && self.0.stop_at.lock().unwrap().is_some_and(|n| p.done >= n)
+        {
             self.0.stop.store(true, SeqCst);
         }
         let mut s = self.0.sent.lock().unwrap();
@@ -61,7 +64,11 @@ const DAY: i64 = 86_400;
 impl Phone {
     fn new() -> Self {
         static N: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!("potretku-hp-{}-{}", std::process::id(), N.fetch_add(1, SeqCst)));
+        let dir = std::env::temp_dir().join(format!(
+            "potretku-hp-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, SeqCst)
+        ));
         for d in ["tujuan", "data", "hp"] {
             fs::create_dir_all(dir.join(d)).unwrap();
         }
@@ -77,13 +84,26 @@ impl Phone {
         })
         .unwrap();
         nas.scan().unwrap();
-        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
-        let l = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let l = rt
+            .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+            .unwrap();
         let port = l.local_addr().unwrap().port();
         let app = potretku_nas::api::router(nas.clone());
         rt.spawn(async { axum::serve(l, app).await.unwrap() });
         let index = PhotoIndex::open(dir.join("indeks.db").to_string_lossy().into_owned()).unwrap();
-        Phone { dir, index, nas, port, _rt: rt, host: Arc::default() }
+        Phone {
+            dir,
+            index,
+            nas,
+            port,
+            _rt: rt,
+            host: Arc::default(),
+        }
     }
 
     /// Menaruh foto di HP. Mengembalikan isinya.
@@ -98,8 +118,18 @@ impl Phone {
                 name: name.into(),
                 path: "DCIM/Camera/".into(),
                 bucket_id: bucket,
-                bucket: if bucket == 1 { "Camera" } else { "WhatsApp Images" }.into(),
-                mime: if name.ends_with(".mp4") { "video/mp4" } else { "image/jpeg" }.into(),
+                bucket: if bucket == 1 {
+                    "Camera"
+                } else {
+                    "WhatsApp Images"
+                }
+                .into(),
+                mime: if name.ends_with(".mp4") {
+                    "video/mp4"
+                } else {
+                    "image/jpeg"
+                }
+                .into(),
                 size: body.len() as i64,
                 width: 4000,
                 height: 3000,
@@ -114,13 +144,22 @@ impl Phone {
 
     fn pair(&self) {
         let code = self.nas.new_code(None).unwrap();
-        let name = self.index.sync_pair(format!("http://127.0.0.1:{}", self.port), code, "Poco uji".into()).unwrap();
+        let name = self
+            .index
+            .sync_pair(
+                format!("http://127.0.0.1:{}", self.port),
+                code,
+                "Poco uji".into(),
+            )
+            .unwrap();
         assert_eq!(name, "NAS uji");
     }
 
     fn run(&self) -> SyncEnd {
         self.host.stop.store(false, SeqCst);
-        self.index.sync_run(Box::new(Link(self.host.clone())), false).unwrap()
+        self.index
+            .sync_run(Box::new(Link(self.host.clone())), false)
+            .unwrap()
     }
 
     fn state(&self) -> (i64, i64) {
@@ -142,7 +181,10 @@ fn turn() -> std::sync::MutexGuard<'static, ()> {
 fn waiting(p: &Phone) -> usize {
     let b = p.index.timeline(Source::All).unwrap();
     let n = i32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
-    b[b.len() - n..].iter().filter(|f| *f & FLAG_WAITING != 0).count()
+    b[b.len() - n..]
+        .iter()
+        .filter(|f| *f & FLAG_WAITING != 0)
+        .count()
 }
 
 #[test]
@@ -150,14 +192,22 @@ fn dari_memasangkan_sampai_aman() {
     let _t = turn();
     let p = Phone::new();
     for n in 0..60 {
-        p.shoot(n, &format!("IMG_{n}.jpg"), 1, format!("foto ke-{n}").as_bytes());
+        p.shoot(
+            n,
+            &format!("IMG_{n}.jpg"),
+            1,
+            format!("foto ke-{n}").as_bytes(),
+        );
     }
     p.shoot(100, "IMG-WA.jpg", 2, b"dari WhatsApp");
     p.shoot(101, "VID_1.mp4", 1, &vec![7u8; 3 << 20]);
     assert_eq!(p.run(), SyncEnd::Off);
     p.pair();
     // Belum ada yang dikirim sebelum pengguna menekan Mulai.
-    assert_eq!((p.run(), p.state(), waiting(&p)), (SyncEnd::Off, (0, 62), 0));
+    assert_eq!(
+        (p.run(), p.state(), waiting(&p)),
+        (SyncEnd::Off, (0, 62), 0)
+    );
     p.index.set_sync_folder(2, false).unwrap();
     p.index.sync_start().unwrap();
     assert_eq!((p.state(), waiting(&p)), ((0, 61), 61));
@@ -166,19 +216,52 @@ fn dari_memasangkan_sampai_aman() {
     assert_eq!(p.on_nas("2026/12/IMG_7.jpg"), b"foto ke-7");
     assert_eq!(p.on_nas("2026/12/VID_1.mp4").len(), 3 << 20);
     assert_eq!(p.on_nas("2026/12/IMG-WA.jpg"), b"");
-    let first = &p.host.sent.lock().unwrap().iter().find(|s| s.1 == SyncStep::Sending).unwrap().0.clone();
+    let first = &p
+        .host
+        .sent
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|s| s.1 == SyncStep::Sending)
+        .unwrap()
+        .0
+        .clone();
     assert_eq!(first, "VID_1.mp4", "yang terbaru dikirim lebih dulu");
     let all = p.index.sync_history(100).unwrap();
-    assert_eq!((all.len(), all.iter().filter(|e| e.path.starts_with("2026/12/")).count()), (61, 61));
-    assert_eq!(p.index.sync_safe_count(all.iter().map(|e| e.photo_id).collect()).unwrap(), 61);
-    assert_eq!(p.index.sync_place(all[0].photo_id).unwrap().unwrap(), all[0].path);
+    assert_eq!(
+        (
+            all.len(),
+            all.iter()
+                .filter(|e| e.path.starts_with("2026/12/"))
+                .count()
+        ),
+        (61, 61)
+    );
+    assert_eq!(
+        p.index
+            .sync_safe_count(all.iter().map(|e| e.photo_id).collect())
+            .unwrap(),
+        61
+    );
+    assert_eq!(
+        p.index.sync_place(all[0].photo_id).unwrap().unwrap(),
+        all[0].path
+    );
 
     // Foto baru hanya mengirim yang baru. Folder yang dinyalakan lagi ikut menyusul.
     p.host.sent.lock().unwrap().clear();
     p.shoot(200, "IMG_200.jpg", 1, b"baru");
     p.index.set_sync_folder(2, true).unwrap();
     assert_eq!(p.run(), SyncEnd::Done);
-    let sent: Vec<_> = p.host.sent.lock().unwrap().iter().filter(|s| s.1 == SyncStep::Sending).map(|s| s.0.clone()).collect();
+    let sent: Vec<_> = p
+        .host
+        .sent
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|s| s.1 == SyncStep::Sending)
+        .map(|s| s.0.clone())
+        .collect();
     assert_eq!(sent, ["IMG_200.jpg", "IMG-WA.jpg"]);
 }
 
@@ -196,7 +279,15 @@ fn berhenti_di_tengah_lalu_lanjut() {
     *p.host.stop_at.lock().unwrap() = None;
     p.host.sent.lock().unwrap().clear();
     assert_eq!(p.run(), SyncEnd::Done);
-    assert!(p.host.sent.lock().unwrap().iter().all(|s| s.1 != SyncStep::Hashing), "SHA-256 yang sudah ada tidak dihitung lagi");
+    assert!(
+        p.host
+            .sent
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|s| s.1 != SyncStep::Hashing),
+        "SHA-256 yang sudah ada tidak dihitung lagi"
+    );
     assert!(p.on_nas("2026/12/VID_9.mp4") == big);
 }
 
@@ -215,7 +306,10 @@ fn diedit_dihapus_dan_gagal() {
     // Satu yang gagal tidak menahan yang lain, dan dua foto kembar cukup disimpan sekali.
     assert_eq!(p.state(), (3, 1));
     assert_eq!(p.index.sync_troubled(9).unwrap()[0].name, "IMG_4.jpg");
-    assert_eq!(fs::read_dir(p.dir.join("tujuan/2026/12")).unwrap().count(), 2);
+    assert_eq!(
+        fs::read_dir(p.dir.join("tujuan/2026/12")).unwrap().count(),
+        2
+    );
     // Mulai lagi mencobanya sekarang juga.
     p.shoot(4, "IMG_4.jpg", 1, b"rusak");
     p.index.sync_start().unwrap();
@@ -236,8 +330,17 @@ fn diedit_dihapus_dan_gagal() {
     // Dihapus di NAS lewat File Station: ketahuan saat dicocokkan, lalu dikirim lagi.
     fs::remove_file(p.dir.join("tujuan/2026/12/IMG_4.jpg")).unwrap();
     assert_eq!(p.run(), SyncEnd::Done);
-    assert_eq!(p.on_nas("2026/12/IMG_4.jpg"), b"", "tidak dicocokkan setiap kali");
-    assert_eq!(p.index.sync_run(Box::new(Link(p.host.clone())), true).unwrap(), SyncEnd::Done);
+    assert_eq!(
+        p.on_nas("2026/12/IMG_4.jpg"),
+        b"",
+        "tidak dicocokkan setiap kali"
+    );
+    assert_eq!(
+        p.index
+            .sync_run(Box::new(Link(p.host.clone())), true)
+            .unwrap(),
+        SyncEnd::Done
+    );
     assert_eq!(p.on_nas("2026/12/IMG_4.jpg"), b"rusak");
     assert_eq!(p.state(), (3, 0));
 }
@@ -247,13 +350,26 @@ fn akses_dicabut_dan_nas_mati() {
     let _t = turn();
     let p = Phone::new();
     p.shoot(1, "IMG_1.jpg", 1, b"satu");
-    let wrong = p.index.sync_pair(format!("http://127.0.0.1:{}", p.port), "AAAA-AAAA".into(), "x".into()).unwrap_err();
-    assert_eq!(wrong.to_string(), "Kodenya salah, sudah dipakai, atau sudah kedaluwarsa.");
+    let wrong = p
+        .index
+        .sync_pair(
+            format!("http://127.0.0.1:{}", p.port),
+            "AAAA-AAAA".into(),
+            "x".into(),
+        )
+        .unwrap_err();
+    assert_eq!(
+        wrong.to_string(),
+        "Kodenya salah, sudah dipakai, atau sudah kedaluwarsa."
+    );
     p.pair();
     p.index.sync_start().unwrap();
     assert_eq!(p.index.nas_info().unwrap().name, "NAS uji");
     let me = p.index.nas_devices().unwrap();
-    assert_eq!((me.len(), me[0].this, me[0].name.as_str()), (1, true, "Poco uji"));
+    assert_eq!(
+        (me.len(), me[0].this, me[0].name.as_str()),
+        (1, true, "Poco uji")
+    );
     p.index.nas_remove_device(me[0].id).unwrap();
     assert_eq!(p.run(), SyncEnd::Unpaired);
     p.index.sync_unpair().unwrap();
@@ -261,6 +377,8 @@ fn akses_dicabut_dan_nas_mati() {
     p.pair();
     p.index.sync_start().unwrap();
     // Port yang tidak ada penghuninya.
-    p.index.set_setting("sync.alamat".into(), "http://127.0.0.1:9".into()).unwrap();
+    p.index
+        .set_setting("sync.alamat".into(), "http://127.0.0.1:9".into())
+        .unwrap();
     assert_eq!((p.run(), p.state()), (SyncEnd::Offline, (0, 1)));
 }

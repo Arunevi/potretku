@@ -14,11 +14,25 @@ use crate::{Galat, Hasil, Mesin, alamat, di_jaringan};
 /// `IMG_1.jpg`, lalu `IMG_1 (2).jpg`, dan seterusnya.
 fn file_baru(folder: &Path, pokok: &str, akhiran: &str) -> Hasil<(File, PathBuf)> {
     for n in 1..10_000 {
-        let p = folder.join(if n == 1 { format!("{pokok}.{akhiran}") } else { format!("{pokok} ({n}).{akhiran}") });
-        match OpenOptions::new().read(true).write(true).create_new(true).open(&p) {
+        let p = folder.join(if n == 1 {
+            format!("{pokok}.{akhiran}")
+        } else {
+            format!("{pokok} ({n}).{akhiran}")
+        });
+        match OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&p)
+        {
             Ok(f) => return Ok((f, p)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(Galat(format!("Tidak bisa menulis di {}: {e}", folder.display()))),
+            Err(e) => {
+                return Err(Galat(format!(
+                    "Tidak bisa menulis di {}: {e}",
+                    folder.display()
+                )));
+            }
         }
     }
     Err("Terlalu banyak file bernama sama.".into())
@@ -29,7 +43,13 @@ fn pisah(nama: &str) -> (&str, &str) {
 }
 
 impl Mesin {
-    pub(crate) fn salin(&self, ids: &[i64], tujuan: &Path, ukuran: &str, tanpa_lokasi: bool) -> Hasil<Value> {
+    pub(crate) fn salin(
+        &self,
+        ids: &[i64],
+        tujuan: &Path,
+        ukuran: &str,
+        tanpa_lokasi: bool,
+    ) -> Hasil<Value> {
         if !tujuan.is_dir() {
             return Err("Folder tujuannya tidak ditemukan.".into());
         }
@@ -45,8 +65,19 @@ impl Mesin {
             let (pokok, akhiran) = pisah(&l.name);
             let hasil = match sisi {
                 Some(s) if !l.mime.starts_with("video/") => (|| {
-                    let g = potretku_gambar::foto(&asal, Batas { pendek: s, panjang: s })?.gambar.jpeg(86)?;
-                    let p = self.indeks.photo(l.id)?.ok_or("Foto ini sudah tidak tercatat.")?;
+                    let g = potretku_gambar::foto(
+                        &asal,
+                        Batas {
+                            pendek: s,
+                            panjang: s,
+                        },
+                    )?
+                    .gambar
+                    .jpeg(86)?;
+                    let p = self
+                        .indeks
+                        .photo(l.id)?
+                        .ok_or("Foto ini sudah tidak tercatat.")?;
                     let (mut f, tuju) = file_baru(tujuan, pokok, "jpg")?;
                     f.write_all(&dengan_exif(&g, &p, !tanpa_lokasi))?;
                     Ok(tuju)
@@ -70,7 +101,10 @@ impl Mesin {
             return Err("Hasil edit tidak dikenali.".into());
         }
         let l = self.satu(id)?;
-        let p = self.indeks.photo(id)?.ok_or("Foto ini sudah tidak tercatat.")?;
+        let p = self
+            .indeks
+            .photo(id)?
+            .ok_or("Foto ini sudah tidak tercatat.")?;
         let mut folder = PathBuf::from(&l.path);
         if di_jaringan(&folder) || !folder.is_dir() {
             folder = self.sumber().iter().map(|s| PathBuf::from(&s.alamat)).find(|s| !di_jaringan(s) && s.is_dir()).ok_or(
@@ -84,7 +118,8 @@ impl Mesin {
         self.pindai()?;
         let nama = tuju.file_name().unwrap_or_default().to_string_lossy();
         let baru = crate::pindai::nomor(&format!("{}{nama}", crate::pindai::dengan_garis(&folder)));
-        let baru = self.indeks.ids_of(&[baru])?[0].ok_or("Hasil edit tersimpan, tapi belum terbaca.")?;
+        let baru =
+            self.indeks.ids_of(&[baru])?[0].ok_or("Hasil edit tersimpan, tapi belum terbaca.")?;
         if p.favorite {
             self.indeks.set_favorite(vec![baru], true)?;
         }
@@ -96,7 +131,14 @@ impl Mesin {
     }
 }
 
-fn salin_utuh(asal: &Path, tujuan: &Path, pokok: &str, akhiran: &str, mime: &str, tanpa_lokasi: bool) -> Hasil<PathBuf> {
+fn salin_utuh(
+    asal: &Path,
+    tujuan: &Path,
+    pokok: &str,
+    akhiran: &str,
+    mime: &str,
+    tanpa_lokasi: bool,
+) -> Hasil<PathBuf> {
     let mut a = File::open(asal).map_err(|_| Galat("File aslinya tidak ditemukan.".into()))?;
     let (mut f, tuju) = file_baru(tujuan, pokok, akhiran)?;
     let hasil = (|| {
@@ -132,7 +174,9 @@ fn punya_lokasi(f: &mut File, mime: &str) -> Hasil<bool> {
         let mut ekor = vec![];
         f.seek(SeekFrom::Start(p))?;
         f.read_to_end(&mut ekor)?;
-        return Ok(read_meta_from(std::io::Cursor::new(ekor), "video/mp4").lat.is_some());
+        return Ok(read_meta_from(std::io::Cursor::new(ekor), "video/mp4")
+            .lat
+            .is_some());
     }
     Ok(false)
 }
@@ -177,7 +221,10 @@ fn tambal(f: &mut File, di: u64, n: u64, ubah: fn(&mut [u8])) -> Hasil<()> {
 }
 
 fn cari(b: &[u8], c: &[u8], dari: usize) -> Option<usize> {
-    b.get(dari..)?.windows(c.len()).position(|w| w == c).map(|p| p + dari)
+    b.get(dari..)?
+        .windows(c.len())
+        .position(|w| w == c)
+        .map(|p| p + dari)
 }
 
 /// Panjangnya tidak berubah, jadi bagian lain file tetap di tempatnya.
@@ -204,9 +251,15 @@ fn bersihkan_video(b: &mut [u8]) {
             i += 1;
             continue;
         }
-        let n = b[i..].iter().take_while(|c| matches!(c, b'+' | b'-' | b'.' | b'0'..=b'9')).count();
+        let n = b[i..]
+            .iter()
+            .take_while(|c| matches!(c, b'+' | b'-' | b'.' | b'0'..=b'9'))
+            .count();
         let s = &b[i..i + n];
-        if n >= 10 && s.iter().filter(|c| matches!(c, b'+' | b'-')).count() >= 2 && s.contains(&b'.') {
+        if n >= 10
+            && s.iter().filter(|c| matches!(c, b'+' | b'-')).count() >= 2
+            && s.contains(&b'.')
+        {
             b[i..i + n].fill(b' ');
         }
         i += n.max(1);
@@ -244,11 +297,23 @@ fn kosongkan_gps(t: &mut [u8]) -> Option<()> {
         b"MM" => false,
         _ => return None,
     };
-    let u16_di = |t: &[u8], p: usize| t.get(p..p + 2).map(|b| if kecil { u16::from_le_bytes([b[0], b[1]]) } else { u16::from_be_bytes([b[0], b[1]]) });
+    let u16_di = |t: &[u8], p: usize| {
+        t.get(p..p + 2).map(|b| {
+            if kecil {
+                u16::from_le_bytes([b[0], b[1]])
+            } else {
+                u16::from_be_bytes([b[0], b[1]])
+            }
+        })
+    };
     let u32_di = |t: &[u8], p: usize| {
         t.get(p..p + 4).map(|b| {
             let b: [u8; 4] = b.try_into().unwrap();
-            if kecil { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) }
+            if kecil {
+                u32::from_le_bytes(b)
+            } else {
+                u32::from_be_bytes(b)
+            }
         })
     };
     let awal = u32_di(t, 4)? as usize;
@@ -262,7 +327,12 @@ fn kosongkan_gps(t: &mut [u8]) -> Option<()> {
         for k in 0..n.min(64) {
             let e = gps + 2 + k * 12;
             let (jenis, jumlah) = (u16_di(t, e + 2)?, u32_di(t, e + 4)? as usize);
-            let besar = jumlah.saturating_mul([0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8].get(jenis as usize).copied().unwrap_or(0));
+            let besar = jumlah.saturating_mul(
+                [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8]
+                    .get(jenis as usize)
+                    .copied()
+                    .unwrap_or(0),
+            );
             if besar > 4 {
                 let p = u32_di(t, e + 8)? as usize;
                 if let Some(d) = p.checked_add(besar).and_then(|u| t.get_mut(p..u)) {
@@ -279,12 +349,18 @@ fn kosongkan_gps(t: &mut [u8]) -> Option<()> {
 /// JPEG dengan tanggal, kamera, dan kalau diminta juga lokasi, menurut indeks.
 pub(crate) fn dengan_exif(jpeg: &[u8], p: &Photo, lokasi: bool) -> Vec<u8> {
     let teks = |s: &str| [s.as_bytes(), b"\0"].concat();
-    let waktu = DateTime::from_timestamp(p.taken_local, 0).unwrap_or_default().format("%Y:%m:%d %H:%M:%S").to_string();
+    let waktu = DateTime::from_timestamp(p.taken_local, 0)
+        .unwrap_or_default()
+        .format("%Y:%m:%d %H:%M:%S")
+        .to_string();
     let derajat = |v: f64| {
         let v = v.abs();
         let (d, m) = (v.floor(), (v * 60.0) % 60.0);
         let s = ((v * 3600.0) % 60.0 * 10_000.0).round();
-        [(d as u32, 1u32), (m.floor() as u32, 1), (s as u32, 10_000)].iter().flat_map(|(a, b)| [a.to_le_bytes(), b.to_le_bytes()].concat()).collect::<Vec<u8>>()
+        [(d as u32, 1u32), (m.floor() as u32, 1), (s as u32, 10_000)]
+            .iter()
+            .flat_map(|(a, b)| [a.to_le_bytes(), b.to_le_bytes()].concat())
+            .collect::<Vec<u8>>()
     };
     // (tanda, jenis, jumlah, isi)
     type Baris = (u16, u16, u32, Vec<u8>);
@@ -304,7 +380,14 @@ pub(crate) fn dengan_exif(jpeg: &[u8], p: &Photo, lokasi: bool) -> Vec<u8> {
         ];
     }
     // Letak tiap daftar dihitung dulu, karena yang utama menunjuk ke dua lainnya.
-    let besar = |d: &[Baris], n: usize| 2 + (d.len() + n) * 12 + 4 + d.iter().filter(|b| b.3.len() > 4).map(|b| b.3.len().next_multiple_of(2)).sum::<usize>();
+    let besar = |d: &[Baris], n: usize| {
+        2 + (d.len() + n) * 12
+            + 4
+            + d.iter()
+                .filter(|b| b.3.len() > 4)
+                .map(|b| b.3.len().next_multiple_of(2))
+                .sum::<usize>()
+    };
     let tunjuk = 1 + usize::from(!gps.is_empty());
     let di_rinci = 8 + besar(&utama, tunjuk);
     let di_gps = di_rinci + besar(&rinci, 0);

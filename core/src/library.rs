@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
 
-use crate::search::{self, Chip, Names, Term, fold};
 use crate::extra::SmartRule;
+use crate::search::{self, Chip, Names, Term, fold};
 use crate::{Meta, Result, cluster, dates, geo};
 
 pub const FLAG_VIDEO: u8 = 1;
@@ -210,12 +210,25 @@ pub enum Source {
     Archive,
     Locked,
     /// Semua foto dalam rentang hari, termasuk kedua ujungnya.
-    Days { from: i32, to: i32 },
-    Smart { rule: SmartRule },
-    Folder { bucket_id: i64 },
-    Album { album_id: i64 },
-    Place { place_id: i64 },
-    Photos { ids: Vec<i64> },
+    Days {
+        from: i32,
+        to: i32,
+    },
+    Smart {
+        rule: SmartRule,
+    },
+    Folder {
+        bucket_id: i64,
+    },
+    Album {
+        album_id: i64,
+    },
+    Place {
+        place_id: i64,
+    },
+    Photos {
+        ids: Vec<i64>,
+    },
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -281,7 +294,11 @@ impl PhotoIndex {
             tx.commit()?;
         }
         c.execute_batch(crate::sync::SCHEMA)?;
-        Ok(Arc::new(Self { reader: Mutex::new(connect(&path)?), files: Mutex::new(connect(&path)?), writer: Mutex::new(c) }))
+        Ok(Arc::new(Self {
+            reader: Mutex::new(connect(&path)?),
+            files: Mutex::new(connect(&path)?),
+            writer: Mutex::new(c),
+        }))
     }
 
     /// Menambah atau memperbarui foto dari MediaStore. Mengembalikan jumlah yang benar-benar berubah.
@@ -295,7 +312,9 @@ impl PhotoIndex {
             )?;
             // Foto yang sempat hilang lalu muncul lagi dengan nomor baru tetap memakai baris lamanya,
             // sehingga favorit dan albumnya tidak ikut hilang.
-            let mut lost = tx.prepare_cached("SELECT id FROM photo WHERE gone = 1 AND path = ? AND name = ? AND size = ?")?;
+            let mut lost = tx.prepare_cached(
+                "SELECT id FROM photo WHERE gone = 1 AND path = ? AND name = ? AND size = ?",
+            )?;
             let mut insert = tx.prepare_cached(
                 "INSERT INTO photo(media_id, name, path, bucket_id, mime, size, width, height, duration_ms, taken, day, month,
                    taken_guess, modified, video, screenshot, trashed, expires)
@@ -315,11 +334,39 @@ impl PhotoIndex {
                 let name = clean_trash_name(&m.name);
                 let known = m.taken_local.filter(|t| *t > 0);
                 let guess = known.is_none();
-                let taken = known.or_else(|| dates::from_file_name(name)).unwrap_or(m.modified_local);
-                type Old = (i64, i64, i64, bool, String, bool, i64, i64, bool, i32, i32, bool);
+                let taken = known
+                    .or_else(|| dates::from_file_name(name))
+                    .unwrap_or(m.modified_local);
+                type Old = (
+                    i64,
+                    i64,
+                    i64,
+                    bool,
+                    String,
+                    bool,
+                    i64,
+                    i64,
+                    bool,
+                    i32,
+                    i32,
+                    bool,
+                );
                 let prev: Option<Old> = old
                     .query_row([m.media_id], |r| {
-                        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?, r.get(10)?, r.get(11)?))
+                        Ok((
+                            r.get(0)?,
+                            r.get(1)?,
+                            r.get(2)?,
+                            r.get(3)?,
+                            r.get(4)?,
+                            r.get(5)?,
+                            r.get(6)?,
+                            r.get(7)?,
+                            r.get(8)?,
+                            r.get(9)?,
+                            r.get(10)?,
+                            r.get(11)?,
+                        ))
                     })
                     .optional()?;
                 // Waktu dari EXIF lebih tepat daripada tebakan.
@@ -329,7 +376,16 @@ impl PhotoIndex {
                 };
                 if let Some(p) = &prev
                     && (p.1, p.2, p.3, p.5, p.6, p.7, p.9, p.10)
-                        == (m.modified_local, m.size, m.trashed, false, m.bucket_id, taken, m.width, m.height)
+                        == (
+                            m.modified_local,
+                            m.size,
+                            m.trashed,
+                            false,
+                            m.bucket_id,
+                            taken,
+                            m.width,
+                            m.height,
+                        )
                     && p.4.len() == m.path.len() + name.len()
                     && p.4.starts_with(&m.path)
                     && p.4.ends_with(name)
@@ -343,17 +399,53 @@ impl PhotoIndex {
                 let shot = is_screenshot(&m.path, name);
                 let row = match &prev {
                     Some(p) => Some((p.0, p.1 != m.modified_local || p.2 != m.size)),
-                    None => lost.query_row(params![m.path, name, m.size], |r| Ok((r.get(0)?, false))).optional()?,
+                    None => lost
+                        .query_row(params![m.path, name, m.size], |r| Ok((r.get(0)?, false)))
+                        .optional()?,
                 };
                 let video = m.mime.starts_with("video/");
                 match row {
                     Some((id, reread)) => update.execute(params![
-                        m.media_id, name, m.path, m.bucket_id, m.mime, m.size, m.width, m.height, m.duration_ms, taken, day, month, guess,
-                        m.modified_local, video, shot, m.trashed, m.expires, id, reread
+                        m.media_id,
+                        name,
+                        m.path,
+                        m.bucket_id,
+                        m.mime,
+                        m.size,
+                        m.width,
+                        m.height,
+                        m.duration_ms,
+                        taken,
+                        day,
+                        month,
+                        guess,
+                        m.modified_local,
+                        video,
+                        shot,
+                        m.trashed,
+                        m.expires,
+                        id,
+                        reread
                     ])?,
                     None => insert.execute(params![
-                        m.media_id, name, m.path, m.bucket_id, m.mime, m.size, m.width, m.height, m.duration_ms, taken, day, month, guess,
-                        m.modified_local, video, shot, m.trashed, m.expires
+                        m.media_id,
+                        name,
+                        m.path,
+                        m.bucket_id,
+                        m.mime,
+                        m.size,
+                        m.width,
+                        m.height,
+                        m.duration_ms,
+                        taken,
+                        day,
+                        month,
+                        guess,
+                        m.modified_local,
+                        video,
+                        shot,
+                        m.trashed,
+                        m.expires
                     ])?,
                 };
                 changed += 1;
@@ -368,7 +460,9 @@ impl PhotoIndex {
     pub fn retain(&self, media_ids: Vec<i64>) -> Result<u32> {
         let mut c = lock(&self.writer);
         let tx = c.transaction()?;
-        tx.execute_batch("CREATE TEMP TABLE IF NOT EXISTS seen(id INTEGER PRIMARY KEY); DELETE FROM seen;")?;
+        tx.execute_batch(
+            "CREATE TEMP TABLE IF NOT EXISTS seen(id INTEGER PRIMARY KEY); DELETE FROM seen;",
+        )?;
         {
             let mut s = tx.prepare_cached("INSERT OR IGNORE INTO seen VALUES(?)")?;
             for id in media_ids {
@@ -393,13 +487,27 @@ impl PhotoIndex {
         let mut s = c.prepare_cached(
             "SELECT id, media_id, mime FROM photo WHERE meta_state = 0 AND gone = 0 AND trashed = 0 ORDER BY taken DESC LIMIT ?",
         )?;
-        let v = s.query_map([limit], |r| Ok(PendingMeta { id: r.get(0)?, media_id: r.get(1)?, mime: r.get(2)? }))?;
+        let v = s.query_map([limit], |r| {
+            Ok(PendingMeta {
+                id: r.get(0)?,
+                media_id: r.get(1)?,
+                mime: r.get(2)?,
+            })
+        })?;
         Ok(v.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn store_meta(&self, rows: Vec<MetaRow>) -> Result<()> {
         // Cari nama tempat sebelum mengunci database.
-        let places: Vec<_> = rows.iter().map(|r| r.meta.lat.zip(r.meta.lon).and_then(|(a, b)| geo::lookup(a, b))).collect();
+        let places: Vec<_> = rows
+            .iter()
+            .map(|r| {
+                r.meta
+                    .lat
+                    .zip(r.meta.lon)
+                    .and_then(|(a, b)| geo::lookup(a, b))
+            })
+            .collect();
         let mut c = lock(&self.writer);
         let tx = c.transaction()?;
         for (r, p) in rows.iter().zip(places) {
@@ -454,15 +562,30 @@ impl PhotoIndex {
             Source::Motion => (format!("{SHOWN} AND p.motion = 1"), vec![]),
             Source::Trash => ("p.gone = 0 AND p.trashed = 1".into(), vec![]),
             Source::Archive => (format!("{PRESENT} AND p.archived = 1"), vec![]),
-            Source::Locked => ("p.gone = 0 AND p.trashed = 0 AND p.locked = 1".into(), vec![]),
-            Source::Days { from, to } => (format!("{SHOWN} AND p.day BETWEEN {from} AND {to}"), vec![]),
-            Source::Smart { rule } => rule.filter(),
-            Source::Folder { bucket_id } => (format!("{PRESENT} AND p.bucket_id = ?"), vec![bucket_id.into()]),
-            Source::Album { album_id } if rule_of(&c, album_id)?.is_some() => rule_of(&c, album_id)?.unwrap_or_default().filter(),
-            Source::Album { album_id } => {
-                (format!("{PRESENT} AND p.id IN (SELECT photo_id FROM album_item WHERE album_id = ?)"), vec![album_id.into()])
+            Source::Locked => (
+                "p.gone = 0 AND p.trashed = 0 AND p.locked = 1".into(),
+                vec![],
+            ),
+            Source::Days { from, to } => {
+                (format!("{SHOWN} AND p.day BETWEEN {from} AND {to}"), vec![])
             }
-            Source::Place { place_id } => (format!("{SHOWN} AND p.place_id = ?"), vec![place_id.into()]),
+            Source::Smart { rule } => rule.filter(),
+            Source::Folder { bucket_id } => (
+                format!("{PRESENT} AND p.bucket_id = ?"),
+                vec![bucket_id.into()],
+            ),
+            Source::Album { album_id } if rule_of(&c, album_id)?.is_some() => {
+                rule_of(&c, album_id)?.unwrap_or_default().filter()
+            }
+            Source::Album { album_id } => (
+                format!(
+                    "{PRESENT} AND p.id IN (SELECT photo_id FROM album_item WHERE album_id = ?)"
+                ),
+                vec![album_id.into()],
+            ),
+            Source::Place { place_id } => {
+                (format!("{SHOWN} AND p.place_id = ?"), vec![place_id.into()])
+            }
             Source::Photos { ids } => {
                 let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
                 (format!("{PRESENT} AND p.id IN ({list})"), vec![])
@@ -492,8 +615,16 @@ impl PhotoIndex {
     pub fn file_ref(&self, id: i64) -> Result<Option<FileRef>> {
         let c = lock(&self.files);
         let r = c
-            .prepare_cached("SELECT media_id, video, modified FROM photo WHERE id = ? AND media_id IS NOT NULL")?
-            .query_row([id], |r| Ok(FileRef { media_id: r.get(0)?, video: r.get(1)?, modified: r.get(2)? }))
+            .prepare_cached(
+                "SELECT media_id, video, modified FROM photo WHERE id = ? AND media_id IS NOT NULL",
+            )?
+            .query_row([id], |r| {
+                Ok(FileRef {
+                    media_id: r.get(0)?,
+                    video: r.get(1)?,
+                    modified: r.get(2)?,
+                })
+            })
             .optional()?;
         Ok(r)
     }
@@ -502,7 +633,8 @@ impl PhotoIndex {
         let mut c = lock(&self.writer);
         let tx = c.transaction()?;
         for id in ids {
-            tx.prepare_cached("UPDATE photo SET favorite = ? WHERE id = ?")?.execute(params![on, id])?;
+            tx.prepare_cached("UPDATE photo SET favorite = ? WHERE id = ?")?
+                .execute(params![on, id])?;
         }
         tx.commit()?;
         Ok(())
@@ -525,7 +657,13 @@ impl PhotoIndex {
                 })
             },
         )?;
-        let one = |w: &str| c.query_row(&format!("SELECT COUNT(*) FROM photo p WHERE {w}"), [], |r| r.get::<_, i64>(0));
+        let one = |w: &str| {
+            c.query_row(
+                &format!("SELECT COUNT(*) FROM photo p WHERE {w}"),
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+        };
         n.favorites = one(&format!("{PRESENT} AND p.favorite = 1"))?;
         n.screenshots = one(&format!("{PRESENT} AND p.screenshot = 1"))?;
         n.trash = one("p.gone = 0 AND p.trashed = 1")?;
@@ -533,7 +671,12 @@ impl PhotoIndex {
         n.locked = one("p.gone = 0 AND p.trashed = 0 AND p.locked = 1")?;
         n.meta_pending = one(&format!("{PRESENT} AND p.meta_state = 0"))?;
         let cover = |w: &str| {
-            c.query_row(&format!("SELECT id FROM photo p WHERE {w} ORDER BY taken DESC, id DESC LIMIT 1"), [], |r| r.get::<_, i64>(0)).optional()
+            c.query_row(
+                &format!("SELECT id FROM photo p WHERE {w} ORDER BY taken DESC, id DESC LIMIT 1"),
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()
         };
         n.cover_favorite = cover(&format!("{PRESENT} AND p.favorite = 1"))?;
         n.cover_video = cover(&format!("{SHOWN} AND p.video = 1"))?;
@@ -551,20 +694,32 @@ impl PhotoIndex {
              WHERE {PRESENT} GROUP BY f.bucket_id ORDER BY MAX(p.taken) DESC"
         ))?;
         let v = s.query_map([], |r| {
-            Ok(Folder { bucket_id: r.get(0)?, name: r.get(1)?, path: r.get(2)?, count: r.get(3)?, cover: r.get(4)?, hidden: r.get(5)? })
+            Ok(Folder {
+                bucket_id: r.get(0)?,
+                name: r.get(1)?,
+                path: r.get(2)?,
+                count: r.get(3)?,
+                cover: r.get(4)?,
+                hidden: r.get(5)?,
+            })
         })?;
         Ok(v.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn set_folder_hidden(&self, bucket_id: i64, hidden: bool) -> Result<()> {
-        lock(&self.writer).execute("UPDATE folder SET hidden = ? WHERE bucket_id = ?", params![hidden, bucket_id])?;
+        lock(&self.writer).execute(
+            "UPDATE folder SET hidden = ? WHERE bucket_id = ?",
+            params![hidden, bucket_id],
+        )?;
         Ok(())
     }
 
     pub fn albums(&self) -> Result<Vec<Album>> {
         let c = lock(&self.reader);
         let rows: Vec<(i64, String, Option<i64>, Option<String>)> = c
-            .prepare_cached("SELECT id, name, cover, rule FROM album ORDER BY created DESC, id DESC")?
+            .prepare_cached(
+                "SELECT id, name, cover, rule FROM album ORDER BY created DESC, id DESC",
+            )?
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
             .collect::<rusqlite::Result<_>>()?;
         let mut out = Vec::with_capacity(rows.len());
@@ -572,29 +727,53 @@ impl PhotoIndex {
             let rule = rule.map(|r| SmartRule::parse(&r));
             let (filter, args) = match &rule {
                 Some(r) => r.filter(),
-                None => (format!("{PRESENT} AND p.id IN (SELECT photo_id FROM album_item WHERE album_id = ?)"), vec![id.into()]),
+                None => (
+                    format!(
+                        "{PRESENT} AND p.id IN (SELECT photo_id FROM album_item WHERE album_id = ?)"
+                    ),
+                    vec![id.into()],
+                ),
             };
             let mut all: Vec<i64> = c
-                .prepare_cached(&format!("SELECT p.id FROM photo p WHERE {filter} ORDER BY p.taken DESC, p.id DESC"))?
+                .prepare_cached(&format!(
+                    "SELECT p.id FROM photo p WHERE {filter} ORDER BY p.taken DESC, p.id DESC"
+                ))?
                 .query_map(params_from_iter(args), |r| r.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
             let count = all.len() as i64;
             let cover = chosen.filter(|c| all.contains(c)).or(all.first().copied());
             all.retain(|i| Some(*i) != cover);
-            let more = if all.len() > 1 { vec![all[all.len() / 3], all[all.len() * 2 / 3]] } else { vec![] };
-            out.push(Album { id, name, count, cover, more, rule });
+            let more = if all.len() > 1 {
+                vec![all[all.len() / 3], all[all.len() * 2 / 3]]
+            } else {
+                vec![]
+            };
+            out.push(Album {
+                id,
+                name,
+                count,
+                cover,
+                more,
+                rule,
+            });
         }
         Ok(out)
     }
 
     pub fn create_album(&self, name: String, now: i64) -> Result<i64> {
         let c = lock(&self.writer);
-        c.execute("INSERT INTO album(name, created) VALUES(?, ?)", params![name.trim(), now])?;
+        c.execute(
+            "INSERT INTO album(name, created) VALUES(?, ?)",
+            params![name.trim(), now],
+        )?;
         Ok(c.last_insert_rowid())
     }
 
     pub fn rename_album(&self, album_id: i64, name: String) -> Result<()> {
-        lock(&self.writer).execute("UPDATE album SET name = ? WHERE id = ?", params![name.trim(), album_id])?;
+        lock(&self.writer).execute(
+            "UPDATE album SET name = ? WHERE id = ?",
+            params![name.trim(), album_id],
+        )?;
         Ok(())
     }
 
@@ -605,7 +784,10 @@ impl PhotoIndex {
     }
 
     pub fn set_album_cover(&self, album_id: i64, photo_id: i64) -> Result<()> {
-        lock(&self.writer).execute("UPDATE album SET cover = ? WHERE id = ?", params![photo_id, album_id])?;
+        lock(&self.writer).execute(
+            "UPDATE album SET cover = ? WHERE id = ?",
+            params![photo_id, album_id],
+        )?;
         Ok(())
     }
 
@@ -615,7 +797,9 @@ impl PhotoIndex {
         let tx = c.transaction()?;
         let mut n = 0;
         for id in ids {
-            n += tx.prepare_cached("INSERT OR IGNORE INTO album_item VALUES(?,?,?)")?.execute(params![album_id, id, now])?;
+            n += tx
+                .prepare_cached("INSERT OR IGNORE INTO album_item VALUES(?,?,?)")?
+                .execute(params![album_id, id, now])?;
         }
         tx.commit()?;
         Ok(n as u32)
@@ -625,7 +809,8 @@ impl PhotoIndex {
         let mut c = lock(&self.writer);
         let tx = c.transaction()?;
         for id in ids {
-            tx.prepare_cached("DELETE FROM album_item WHERE album_id = ? AND photo_id = ?")?.execute(params![album_id, id])?;
+            tx.prepare_cached("DELETE FROM album_item WHERE album_id = ? AND photo_id = ?")?
+                .execute(params![album_id, id])?;
         }
         tx.commit()?;
         Ok(())
@@ -661,7 +846,13 @@ impl PhotoIndex {
             let mut s = c.prepare_cached(&format!(
                 "SELECT p.id, p.lat, p.lon FROM photo p WHERE {SHOWN} AND p.lat IS NOT NULL AND p.day BETWEEN {from} AND {to} ORDER BY p.taken DESC, p.id DESC"
             ))?;
-            let v = s.query_map([], |r| Ok(cluster::Point { id: r.get(0)?, lat: r.get(1)?, lon: r.get(2)? }))?;
+            let v = s.query_map([], |r| {
+                Ok(cluster::Point {
+                    id: r.get(0)?,
+                    lat: r.get(1)?,
+                    lon: r.get(2)?,
+                })
+            })?;
             v.collect::<rusqlite::Result<Vec<_>>>()?
         };
         Ok(cluster::build(&points).pack())
@@ -672,7 +863,10 @@ impl PhotoIndex {
         let c = lock(&self.reader);
         let terms = search::parse(&query, today, &names(&c)?);
         if terms.is_empty() {
-            return Ok(SearchResult { chips: vec![], photos: pack_rows(vec![]) });
+            return Ok(SearchResult {
+                chips: vec![],
+                photos: pack_rows(vec![]),
+            });
         }
         let mut sql = SHOWN.to_string();
         let mut args: Vec<Value> = vec![];
@@ -697,25 +891,50 @@ impl PhotoIndex {
                         sql += &format!(" AND {f}");
                         args.extend(v);
                     }
-                    None => sql += &format!(" AND p.id IN (SELECT photo_id FROM album_item WHERE album_id = {a})"),
+                    None => {
+                        sql += &format!(
+                            " AND p.id IN (SELECT photo_id FROM album_item WHERE album_id = {a})"
+                        )
+                    }
                 },
                 Term::Folder(f) => sql += &format!(" AND p.bucket_id = {f}"),
                 Term::Text(w) => {
                     sql += " AND (p.name LIKE ? ESCAPE '\\' OR p.path LIKE ? ESCAPE '\\' OR p.camera LIKE ? ESCAPE '\\' OR p.caption LIKE ? ESCAPE '\\')";
-                    let like = format!("%{}%", w.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
-                    args.extend([like.clone().into(), like.clone().into(), like.clone().into(), like.into()]);
+                    let like = format!(
+                        "%{}%",
+                        w.replace('\\', "\\\\")
+                            .replace('%', "\\%")
+                            .replace('_', "\\_")
+                    );
+                    args.extend([
+                        like.clone().into(),
+                        like.clone().into(),
+                        like.clone().into(),
+                        like.into(),
+                    ]);
                 }
             }
         }
         // "agustus 2022 bandung": bulan tanpa tahun digabung dengan rentang tahun yang disebut.
-        let months: Vec<_> = days.iter().filter(|d| d.starts_with("p.month")).cloned().collect();
-        let spans: Vec<_> = days.iter().filter(|d| !d.starts_with("p.month")).cloned().collect();
+        let months: Vec<_> = days
+            .iter()
+            .filter(|d| d.starts_with("p.month"))
+            .cloned()
+            .collect();
+        let spans: Vec<_> = days
+            .iter()
+            .filter(|d| !d.starts_with("p.month"))
+            .cloned()
+            .collect();
         for group in [months, spans, places, kinds] {
             if !group.is_empty() {
                 sql += &format!(" AND ({})", group.join(" OR "));
             }
         }
-        Ok(SearchResult { photos: pack(&c, &sql, args)?, chips: terms.into_iter().map(|t| t.1).collect() })
+        Ok(SearchResult {
+            photos: pack(&c, &sql, args)?,
+            chips: terms.into_iter().map(|t| t.1).collect(),
+        })
     }
 
     /// Bahan layar Cari sebelum mengetik: tempat dan tahun yang paling banyak fotonya.
@@ -724,7 +943,12 @@ impl PhotoIndex {
             .places()?
             .into_iter()
             .take(8)
-            .map(|p| Suggestion { label: p.name.clone(), query: p.name, cover: p.cover, count: p.count })
+            .map(|p| Suggestion {
+                label: p.name.clone(),
+                query: p.name,
+                cover: p.cover,
+                count: p.count,
+            })
             .collect();
         let c = lock(&self.reader);
         let mut s = c.prepare_cached(&format!(
@@ -732,7 +956,12 @@ impl PhotoIndex {
         ))?;
         let years = s.query_map([], |r| {
             let y: String = r.get(0)?;
-            Ok(Suggestion { label: y.clone(), query: y, count: r.get(1)?, cover: r.get(2)? })
+            Ok(Suggestion {
+                label: y.clone(),
+                query: y,
+                count: r.get(1)?,
+                cover: r.get(2)?,
+            })
         })?;
         for y in years {
             out.push(y?);
@@ -742,12 +971,19 @@ impl PhotoIndex {
 
     pub fn setting(&self, key: String) -> Result<Option<String>> {
         let c = lock(&self.reader);
-        Ok(c.query_row("SELECT value FROM setting WHERE key = ?", [key], |r| r.get(0)).optional()?)
+        Ok(
+            c.query_row("SELECT value FROM setting WHERE key = ?", [key], |r| {
+                r.get(0)
+            })
+            .optional()?,
+        )
     }
 
     pub fn set_setting(&self, key: String, value: String) -> Result<()> {
-        lock(&self.writer)
-            .execute("INSERT INTO setting VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![key, value])?;
+        lock(&self.writer).execute(
+            "INSERT INTO setting VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
         Ok(())
     }
 }
@@ -756,23 +992,39 @@ pub(crate) fn place_row(c: &Connection, p: Option<geo::Place>) -> Result<Option<
     let Some(p) = p else { return Ok(None) };
     c.prepare_cached("INSERT OR IGNORE INTO place(key,name,region,country,country_en,lat,lon) VALUES(?,?,?,?,?,?,?)")?
         .execute(params![p.key, p.name, p.region, p.country, p.country_en, p.lat, p.lon])?;
-    Ok(Some(c.prepare_cached("SELECT id FROM place WHERE key = ?")?.query_row([p.key], |r| r.get(0))?))
+    Ok(Some(
+        c.prepare_cached("SELECT id FROM place WHERE key = ?")?
+            .query_row([p.key], |r| r.get(0))?,
+    ))
 }
 
 fn rule_of(c: &Connection, album_id: i64) -> Result<Option<SmartRule>> {
-    let r: Option<Option<String>> = c.prepare_cached("SELECT rule FROM album WHERE id = ?")?.query_row([album_id], |r| r.get(0)).optional()?;
+    let r: Option<Option<String>> = c
+        .prepare_cached("SELECT rule FROM album WHERE id = ?")?
+        .query_row([album_id], |r| r.get(0))
+        .optional()?;
     Ok(r.flatten().map(|r| SmartRule::parse(&r)))
 }
 
 /// Nama buatan Android, Windows, dan macOS, dalam bahasa Inggris atau Indonesia.
 fn is_screenshot(path: &str, name: &str) -> bool {
     let (path, name) = (path.to_lowercase(), name.to_lowercase());
-    path.contains("screenshot") || ["screenshot", "screen shot", "tangkapan layar", "cuplikan layar"].iter().any(|p| name.starts_with(p))
+    path.contains("screenshot")
+        || [
+            "screenshot",
+            "screen shot",
+            "tangkapan layar",
+            "cuplikan layar",
+        ]
+        .iter()
+        .any(|p| name.starts_with(p))
 }
 
 /// `.trashed-1700000000-IMG_1.jpg` menjadi `IMG_1.jpg`.
 fn clean_trash_name(name: &str) -> &str {
-    name.strip_prefix(".trashed-").and_then(|r| r.split_once('-')).map_or(name, |r| r.1)
+    name.strip_prefix(".trashed-")
+        .and_then(|r| r.split_once('-'))
+        .map_or(name, |r| r.1)
 }
 
 struct Packed {
@@ -802,8 +1054,16 @@ fn pack(c: &Connection, filter: &str, args: Vec<Value>) -> Result<Vec<u8>> {
             duration: r.get::<_, i64>(3)?.min(i32::MAX.into()) as i32,
             color: r.get::<_, i64>(4)? as i32,
             place: r.get::<_, Option<i32>>(11)?.unwrap_or(0),
-            ratio: if w > 0 && h > 0 { w as f32 / h as f32 } else { 1.0 },
-            flags: flag(7, FLAG_VIDEO)? | flag(8, FLAG_FAVORITE)? | flag(9, FLAG_MOTION)? | flag(10, FLAG_GIF)? | flag(12, FLAG_WAITING)?,
+            ratio: if w > 0 && h > 0 {
+                w as f32 / h as f32
+            } else {
+                1.0
+            },
+            flags: flag(7, FLAG_VIDEO)?
+                | flag(8, FLAG_FAVORITE)?
+                | flag(9, FLAG_MOTION)?
+                | flag(10, FLAG_GIF)?
+                | flag(12, FLAG_WAITING)?,
         })
     })?;
     Ok(pack_rows(rows.collect::<rusqlite::Result<_>>()?))
@@ -874,14 +1134,17 @@ fn names(c: &Connection) -> Result<Names> {
     let mut s = c.prepare_cached("SELECT id, name, region, country, country_en FROM place WHERE id IN (SELECT place_id FROM photo)")?;
     let mut rows = s.query([])?;
     while let Some(r) = rows.next()? {
-        let (id, n, g, k, e): (i64, String, String, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?);
+        let (id, n, g, k, e): (i64, String, String, String, String) =
+            (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?);
         add(&n, &n, id);
         add(&g, &g, id);
         add(&k, &k, id);
         add(&e, &k, id);
         // "Jogja" dan "Jakarta" lebih sering diketik daripada nama resminya.
         match n.as_str() {
-            "Yogyakarta" => ["jogja", "yogya", "jogjakarta"].iter().for_each(|a| add(a, &n, id)),
+            "Yogyakarta" => ["jogja", "yogya", "jogjakarta"]
+                .iter()
+                .for_each(|a| add(a, &n, id)),
             "Jakarta" => add("jkt", &n, id),
             _ => {}
         }

@@ -50,17 +50,38 @@ pub fn skipped(name: &str) -> bool {
 pub fn safe_name(name: &str) -> String {
     let mut s: String = name
         .chars()
-        .map(|c| if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c })
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
-    s = s.trim_matches(|c: char| c.is_whitespace()).trim_start_matches(['.', '@', '#']).trim_end_matches('.').to_string();
+    s = s
+        .trim_matches(|c: char| c.is_whitespace())
+        .trim_start_matches(['.', '@', '#'])
+        .trim_end_matches('.')
+        .to_string();
     let (stem, ext) = split_name(&s);
     // Batas nama file Linux 255 byte. Disisakan tempat untuk akhiran seperti " (12)".
     let mut cut = stem.len().min(200_usize.saturating_sub(ext.len()));
     while !stem.is_char_boundary(cut) {
         cut -= 1;
     }
-    let (stem, ext) = (stem[..cut].to_string(), if ext.len() > 20 { String::new() } else { ext.to_string() });
-    if stem.is_empty() { format!("foto{ext}") } else { stem + &ext }
+    let (stem, ext) = (
+        stem[..cut].to_string(),
+        if ext.len() > 20 {
+            String::new()
+        } else {
+            ext.to_string()
+        },
+    );
+    if stem.is_empty() {
+        format!("foto{ext}")
+    } else {
+        stem + &ext
+    }
 }
 
 /// `IMG_1.jpg` menjadi `IMG_1` dan `.jpg`.
@@ -112,12 +133,19 @@ impl Stamp {
             Ok(d) => d.as_nanos() as i64,
             Err(e) => -(e.duration().as_nanos() as i64),
         };
-        Stamp { size: m.len(), mtime_ns: ns }
+        Stamp {
+            size: m.len(),
+            mtime_ns: ns,
+        }
     }
 
     pub fn read(path: &Path) -> io::Result<Self> {
         let m = fs::symlink_metadata(path)?;
-        if m.is_file() { Ok(Self::of(&m)) } else { Err(io::ErrorKind::InvalidInput.into()) }
+        if m.is_file() {
+            Ok(Self::of(&m))
+        } else {
+            Err(io::ErrorKind::InvalidInput.into())
+        }
     }
 }
 
@@ -166,7 +194,11 @@ pub fn place(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 pub fn set_modified(path: &Path, unix: i64) -> io::Result<()> {
-    let t = if unix >= 0 { SystemTime::UNIX_EPOCH + Duration::from_secs(unix as u64) } else { SystemTime::UNIX_EPOCH };
+    let t = if unix >= 0 {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(unix as u64)
+    } else {
+        SystemTime::UNIX_EPOCH
+    };
     File::options().write(true).open(path)?.set_modified(t)
 }
 
@@ -183,7 +215,10 @@ pub fn space(path: &Path) -> io::Result<(u64, u64)> {
 }
 
 pub fn is_full(e: &io::Error) -> bool {
-    matches!(e.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded)
+    matches!(
+        e.kind(),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+    )
 }
 
 pub fn hex(b: &[u8]) -> String {
@@ -207,7 +242,10 @@ mod tests {
 
     #[test]
     fn nama_yang_aman() {
-        assert_eq!(safe_name("IMG_20261225_080000.jpg"), "IMG_20261225_080000.jpg");
+        assert_eq!(
+            safe_name("IMG_20261225_080000.jpg"),
+            "IMG_20261225_080000.jpg"
+        );
         assert_eq!(safe_name("../../etc/passwd"), "_.._etc_passwd");
         assert_eq!(safe_name(".trashed-1-a.jpg"), "trashed-1-a.jpg");
         assert_eq!(safe_name("a/b\\c:d.jpg"), "a_b_c_d.jpg");
@@ -234,7 +272,10 @@ mod tests {
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join("lama"), "lama").unwrap();
         fs::write(d.join("baru"), "baru").unwrap();
-        assert_eq!(place(&d.join("baru"), &d.join("lama")).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            place(&d.join("baru"), &d.join("lama")).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
         assert_eq!(fs::read(d.join("lama")).unwrap(), b"lama");
         assert_eq!(fs::read(d.join("baru")).unwrap(), b"baru");
         place(&d.join("baru"), &d.join("lain")).unwrap();

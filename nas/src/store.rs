@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
-use potretku_sync::wire::{Change, ChangeIn, ChangePage, Device, DeviceKind, NasFile, NasPhoto, PhotoPage, UploadStart};
+use potretku_sync::wire::{
+    Change, ChangeIn, ChangePage, Device, DeviceKind, NasFile, NasPhoto, PhotoPage, UploadStart,
+};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::files::{Stamp, hex};
@@ -45,11 +47,15 @@ pub fn open(path: &Path) -> Result<Connection> {
 }
 
 pub fn meta(c: &Connection, key: &str) -> Result<Option<String>> {
-    c.query_row("SELECT value FROM meta WHERE key = ?", [key], |r| r.get(0)).optional()
+    c.query_row("SELECT value FROM meta WHERE key = ?", [key], |r| r.get(0))
+        .optional()
 }
 
 pub fn set_meta(c: &Connection, key: &str, value: &str) -> Result<()> {
-    c.execute("INSERT INTO meta VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [key, value])?;
+    c.execute(
+        "INSERT INTO meta VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [key, value],
+    )?;
     Ok(())
 }
 
@@ -67,7 +73,13 @@ pub fn device_count(c: &Connection) -> Result<i64> {
     c.query_row("SELECT COUNT(*) FROM device", [], |r| r.get(0))
 }
 
-pub fn add_device(c: &Connection, name: &str, kind: DeviceKind, key_hash: &[u8], now: i64) -> Result<i64> {
+pub fn add_device(
+    c: &Connection,
+    name: &str,
+    kind: DeviceKind,
+    key_hash: &[u8],
+    now: i64,
+) -> Result<i64> {
     c.execute(
         "INSERT INTO device(name, kind, key_hash, added, seen) VALUES(?,?,?,?,?)",
         params![name, kind_name(kind), key_hash, now, now],
@@ -76,8 +88,10 @@ pub fn add_device(c: &Connection, name: &str, kind: DeviceKind, key_hash: &[u8],
 }
 
 pub fn device_by_key(c: &Connection, key_hash: &[u8], now: i64) -> Result<Option<i64>> {
-    let d: Option<(i64, i64)> =
-        c.prepare_cached("SELECT id, seen FROM device WHERE key_hash = ?")?.query_row([key_hash], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    let d: Option<(i64, i64)> = c
+        .prepare_cached("SELECT id, seen FROM device WHERE key_hash = ?")?
+        .query_row([key_hash], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?;
     if let Some((id, seen)) = d
         && now - seen > 60
     {
@@ -111,7 +125,10 @@ pub fn remove_device(c: &Connection, id: i64) -> Result<bool> {
 }
 
 pub fn add_code(c: &Connection, code: &str, expires: Option<i64>) -> Result<()> {
-    c.execute("INSERT OR REPLACE INTO code VALUES(?,?)", params![code, expires])?;
+    c.execute(
+        "INSERT OR REPLACE INTO code VALUES(?,?)",
+        params![code, expires],
+    )?;
     Ok(())
 }
 
@@ -141,28 +158,46 @@ fn file_row(r: &Row) -> Result<FileRow> {
         id: r.get(0)?,
         root: r.get(1)?,
         path: r.get(2)?,
-        stamp: Stamp { size: r.get::<_, i64>(3)? as u64, mtime_ns: r.get(4)? },
+        stamp: Stamp {
+            size: r.get::<_, i64>(3)? as u64,
+            mtime_ns: r.get(4)?,
+        },
     })
 }
 
 const FILE: &str = "SELECT id, root, path, size, mtime FROM file";
 
 pub fn files_of(c: &Connection, sha: &[u8]) -> Result<Vec<FileRow>> {
-    c.prepare_cached(&format!("{FILE} WHERE sha = ? ORDER BY root <> 'new', id"))?.query_map([sha], file_row)?.collect()
+    c.prepare_cached(&format!("{FILE} WHERE sha = ? ORDER BY root <> 'new', id"))?
+        .query_map([sha], file_row)?
+        .collect()
 }
 
 /// File berukuran sama yang SHA-256-nya belum dihitung.
 pub fn unhashed_of_size(c: &Connection, size: u64) -> Result<Vec<FileRow>> {
-    c.prepare_cached(&format!("{FILE} WHERE sha IS NULL AND size = ? AND failed < 3"))?.query_map([size as i64], file_row)?.collect()
+    c.prepare_cached(&format!(
+        "{FILE} WHERE sha IS NULL AND size = ? AND failed < 3"
+    ))?
+    .query_map([size as i64], file_row)?
+    .collect()
 }
 
 /// Yang terbaru lebih dulu.
 pub fn next_unhashed(c: &Connection) -> Result<Option<FileRow>> {
-    c.prepare_cached(&format!("{FILE} WHERE sha IS NULL AND failed < 3 ORDER BY failed, mtime DESC LIMIT 1"))?.query_row([], file_row).optional()
+    c.prepare_cached(&format!(
+        "{FILE} WHERE sha IS NULL AND failed < 3 ORDER BY failed, mtime DESC LIMIT 1"
+    ))?
+    .query_row([], file_row)
+    .optional()
 }
 
 /// Mencatat hasil pendataan. File yang berubah harus dihitung ulang.
-pub fn see_files(c: &mut Connection, root: &str, pass: i64, batch: &[(String, Stamp)]) -> Result<()> {
+pub fn see_files(
+    c: &mut Connection,
+    root: &str,
+    pass: i64,
+    batch: &[(String, Stamp)],
+) -> Result<()> {
     let tx = c.transaction()?;
     {
         let mut s = tx.prepare_cached(
@@ -180,11 +215,16 @@ pub fn see_files(c: &mut Connection, root: &str, pass: i64, batch: &[(String, St
 
 /// Melupakan file yang tidak terlihat lagi pada pendataan `pass`. Hanya catatannya, bukan file.
 pub fn forget_unseen(c: &Connection, root: &str, pass: i64) -> Result<usize> {
-    c.execute("DELETE FROM file WHERE root = ? AND pass < ?", params![root, pass])
+    c.execute(
+        "DELETE FROM file WHERE root = ? AND pass < ?",
+        params![root, pass],
+    )
 }
 
 pub fn known_in(c: &Connection, root: &str) -> Result<i64> {
-    c.query_row("SELECT COUNT(*) FROM file WHERE root = ?", [root], |r| r.get(0))
+    c.query_row("SELECT COUNT(*) FROM file WHERE root = ?", [root], |r| {
+        r.get(0)
+    })
 }
 
 pub fn forget_file(c: &Connection, id: i64) -> Result<()> {
@@ -221,13 +261,16 @@ pub fn unclaim(c: &Connection, path: &str) -> Result<()> {
 }
 
 pub fn scan_counts(c: &Connection) -> Result<(u64, u64)> {
-    c.query_row("SELECT COUNT(sha), COUNT(*) FROM file", [], |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64)))
+    c.query_row("SELECT COUNT(sha), COUNT(*) FROM file", [], |r| {
+        Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64))
+    })
 }
 
 // --- Foto ---
 
 pub fn has_photo(c: &Connection, sha: &[u8]) -> Result<bool> {
-    c.prepare_cached("SELECT 1 FROM photo WHERE sha = ?")?.exists([sha])
+    c.prepare_cached("SELECT 1 FROM photo WHERE sha = ?")?
+        .exists([sha])
 }
 
 const NEXT_SEQ: &str = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM photo)";
@@ -252,12 +295,24 @@ pub fn settle_gone(c: &mut Connection) -> Result<usize> {
     let tx: Transaction = c.transaction()?;
     let mut lost = 0;
     for (gone, sql) in [
-        (true, "SELECT sha FROM photo p WHERE gone = 0 AND NOT EXISTS(SELECT 1 FROM file f WHERE f.sha = p.sha)"),
-        (false, "SELECT sha FROM photo p WHERE gone = 1 AND EXISTS(SELECT 1 FROM file f WHERE f.sha = p.sha)"),
+        (
+            true,
+            "SELECT sha FROM photo p WHERE gone = 0 AND NOT EXISTS(SELECT 1 FROM file f WHERE f.sha = p.sha)",
+        ),
+        (
+            false,
+            "SELECT sha FROM photo p WHERE gone = 1 AND EXISTS(SELECT 1 FROM file f WHERE f.sha = p.sha)",
+        ),
     ] {
-        let list: Vec<Vec<u8>> = tx.prepare(sql)?.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
+        let list: Vec<Vec<u8>> = tx
+            .prepare(sql)?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_>>()?;
         for sha in &list {
-            tx.prepare_cached(&format!("UPDATE photo SET gone = ?, seq = {NEXT_SEQ} WHERE sha = ?"))?.execute(params![gone, sha])?;
+            tx.prepare_cached(&format!(
+                "UPDATE photo SET gone = ?, seq = {NEXT_SEQ} WHERE sha = ?"
+            ))?
+            .execute(params![gone, sha])?;
         }
         if gone {
             lost = list.len();
@@ -306,12 +361,21 @@ fn photo_row(r: &Row) -> Result<(Vec<u8>, NasPhoto)> {
 }
 
 fn with_files(c: &Connection, (sha, mut p): (Vec<u8>, NasPhoto)) -> Result<NasPhoto> {
-    p.files = files_of(c, &sha)?.into_iter().map(|f| NasFile { root: f.root, path: f.path }).collect();
+    p.files = files_of(c, &sha)?
+        .into_iter()
+        .map(|f| NasFile {
+            root: f.root,
+            path: f.path,
+        })
+        .collect();
     Ok(p)
 }
 
 pub fn photo(c: &Connection, sha: &[u8]) -> Result<Option<NasPhoto>> {
-    let p = c.prepare_cached("SELECT * FROM photo WHERE sha = ?")?.query_row([sha], photo_row).optional()?;
+    let p = c
+        .prepare_cached("SELECT * FROM photo WHERE sha = ?")?
+        .query_row([sha], photo_row)
+        .optional()?;
     p.map(|p| with_files(c, p)).transpose()
 }
 
@@ -323,31 +387,55 @@ pub fn photos(c: &Connection, after: i64, limit: u32) -> Result<PhotoPage> {
     let more = v.len() > limit as usize;
     v.truncate(limit as usize);
     let next = v.last().map_or(after, |p| p.1.seq);
-    Ok(PhotoPage { photos: v.into_iter().map(|p| with_files(c, p)).collect::<Result<_>>()?, next, more })
+    Ok(PhotoPage {
+        photos: v
+            .into_iter()
+            .map(|p| with_files(c, p))
+            .collect::<Result<_>>()?,
+        next,
+        more,
+    })
 }
 
 pub fn photo_totals(c: &Connection) -> Result<(u64, u64)> {
-    c.query_row("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM photo WHERE gone = 0", [], |r| {
-        Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64))
-    })
+    c.query_row(
+        "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM photo WHERE gone = 0",
+        [],
+        |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64)),
+    )
 }
 
 /// `column` hanya `small` atau `medium`.
 pub fn set_thumb(c: &Connection, sha: &[u8], column: &str) -> Result<()> {
-    c.execute(&format!("UPDATE photo SET {column} = 1, seq = {NEXT_SEQ} WHERE sha = ? AND {column} = 0"), [sha])?;
+    c.execute(
+        &format!("UPDATE photo SET {column} = 1, seq = {NEXT_SEQ} WHERE sha = ? AND {column} = 0"),
+        [sha],
+    )?;
     Ok(())
 }
 
 // --- Kiriman ---
 
-pub fn put_upload(c: &Connection, sha: &[u8], start: &UploadStart, device: i64, now: i64) -> Result<()> {
+pub fn put_upload(
+    c: &Connection,
+    sha: &[u8],
+    start: &UploadStart,
+    device: i64,
+    now: i64,
+) -> Result<()> {
     let json = serde_json::to_string(start).unwrap_or_default();
-    c.execute("INSERT OR REPLACE INTO upload VALUES(?,?,?,?)", params![sha, json, device, now])?;
+    c.execute(
+        "INSERT OR REPLACE INTO upload VALUES(?,?,?,?)",
+        params![sha, json, device, now],
+    )?;
     Ok(())
 }
 
 pub fn upload(c: &Connection, sha: &[u8]) -> Result<Option<UploadStart>> {
-    let j: Option<String> = c.prepare_cached("SELECT start FROM upload WHERE sha = ?")?.query_row([sha], |r| r.get(0)).optional()?;
+    let j: Option<String> = c
+        .prepare_cached("SELECT start FROM upload WHERE sha = ?")?
+        .query_row([sha], |r| r.get(0))
+        .optional()?;
     Ok(j.and_then(|j| serde_json::from_str(&j).ok()))
 }
 
@@ -357,17 +445,25 @@ pub fn drop_upload(c: &Connection, sha: &[u8]) -> Result<()> {
 }
 
 pub fn old_uploads(c: &Connection, before: i64) -> Result<Vec<Vec<u8>>> {
-    c.prepare("SELECT sha FROM upload WHERE touched < ?")?.query_map([before], |r| r.get(0))?.collect()
+    c.prepare("SELECT sha FROM upload WHERE touched < ?")?
+        .query_map([before], |r| r.get(0))?
+        .collect()
 }
 
 pub fn touch_upload(c: &Connection, sha: &[u8], now: i64) -> Result<()> {
-    c.prepare_cached("UPDATE upload SET touched = ? WHERE sha = ? AND touched < ? - 60")?.execute(params![now, sha, now])?;
+    c.prepare_cached("UPDATE upload SET touched = ? WHERE sha = ? AND touched < ? - 60")?
+        .execute(params![now, sha, now])?;
     Ok(())
 }
 
 // --- Catatan perubahan ---
 
-pub fn apply_changes(c: &mut Connection, device: i64, list: &[ChangeIn], now_ms: i64) -> Result<i64> {
+pub fn apply_changes(
+    c: &mut Connection,
+    device: i64,
+    list: &[ChangeIn],
+    now_ms: i64,
+) -> Result<i64> {
     let tx = c.transaction()?;
     for x in list {
         // Jam perangkat yang terlalu maju tidak boleh menang selamanya.
@@ -403,5 +499,9 @@ pub fn changes(c: &Connection, after: i64, limit: u32) -> Result<ChangePage> {
         .collect::<Result<_>>()?;
     let more = v.len() > limit as usize;
     v.truncate(limit as usize);
-    Ok(ChangePage { next: v.last().map_or(after, |c| c.seq), changes: v, more })
+    Ok(ChangePage {
+        next: v.last().map_or(after, |c| c.seq),
+        changes: v,
+        more,
+    })
 }

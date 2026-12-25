@@ -295,16 +295,40 @@ mod tests {
     #[test]
     fn bentuk_json_tetap() {
         let to = |v: UploadState| serde_json::to_value(v).unwrap();
-        assert_eq!(to(UploadState::Partial { offset: 5, chunk: 8 }), json!({"state": "partial", "offset": 5, "chunk": 8}));
+        assert_eq!(
+            to(UploadState::Partial {
+                offset: 5,
+                chunk: 8
+            }),
+            json!({"state": "partial", "offset": 5, "chunk": 8})
+        );
         assert_eq!(to(UploadState::Checking), json!({"state": "checking"}));
-        assert_eq!(to(UploadState::Stored { path: "2026/12/a.jpg".into() }), json!({"state": "stored", "path": "2026/12/a.jpg"}));
-        let c = Change { seq: 9, device_id: 2, change: ChangeIn { kind: "favorite".into(), key: "ab".into(), value: json!(true), at: 7 } };
-        assert_eq!(serde_json::to_value(&c).unwrap(), json!({"seq": 9, "device_id": 2, "kind": "favorite", "key": "ab", "value": true, "at": 7}));
+        assert_eq!(
+            to(UploadState::Stored {
+                path: "2026/12/a.jpg".into()
+            }),
+            json!({"state": "stored", "path": "2026/12/a.jpg"})
+        );
+        let c = Change {
+            seq: 9,
+            device_id: 2,
+            change: ChangeIn {
+                kind: "favorite".into(),
+                key: "ab".into(),
+                value: json!(true),
+                at: 7,
+            },
+        };
+        assert_eq!(
+            serde_json::to_value(&c).unwrap(),
+            json!({"seq": 9, "device_id": 2, "kind": "favorite", "key": "ab", "value": true, "at": 7})
+        );
     }
 
     #[test]
     fn kolom_baru_dan_kosong_diterima() {
-        let p: NasPhoto = serde_json::from_value(json!({"seq": 1, "sha256": "aa", "kolom_baru": [1]})).unwrap();
+        let p: NasPhoto =
+            serde_json::from_value(json!({"seq": 1, "sha256": "aa", "kolom_baru": [1]})).unwrap();
         assert_eq!((p.seq, p.lat, p.gone), (1, None, false));
         let k: DeviceKind = serde_json::from_value(json!("kulkas")).unwrap();
         assert_eq!(k, DeviceKind::Other);

@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Memakai aplikasi komputer yang sudah terpasang, lalu memperbaruinya dari dalam aplikasi.
+
+Pakai: uji_komputer.py <aplikasi> <hasil> [berkas pembaruan] [versi pembaruan]
+Aplikasinya harus dibangun dengan fitur `uji`.
+"""
+
+import functools
+import http.server
+import json
+import os
+import pathlib
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ALAT = pathlib.Path(__file__).resolve().parent
+MAC, WIN = platform.system() == "Darwin", platform.system() == "Windows"
+PY = sys.executable
+JUMLAH = 600
+
+
+def potret(ke):
+    if MAC:
+        subprocess.run(["screencapture", "-x", ke], check=False)
+    elif WIN:
+        ps = (
+            "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds;"
+            "$g=New-Object System.Drawing.Bitmap $b.Width,$b.Height;[System.Drawing.Graphics]::FromImage($g).CopyFromScreen(0,0,0,0,$g.Size);"
+            f"$g.Save('{ke}')"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=False)
+    else:
+        subprocess.run(["import", "-window", "root", ke], check=False)
+
+
+def siapkan_foto(folder):
+    subprocess.run([PY, ALAT / "buat_foto_uji.py", folder, str(JUMLAH)], check=True)
+    shutil.copy(ALAT / "uji_video.mp4", folder / "Camera" / "VID_uji.mp4")
+    (folder / "Camera" / "rusak.jpg").write_bytes(b"\xff\xd8\xff\xe0 bukan foto")
+    khusus = ["VID_uji.mp4"]
+    if MAC:
+        satu = next((folder / "Camera").glob("IMG_*.jpg"))
+        subprocess.run(["sips", "-s", "format", "heic", satu, "--out", folder / "Camera" / "uji.heic"], check=True, stdout=subprocess.DEVNULL)
+        khusus.append("uji.heic")
+    # Yang khusus harus berada di antara foto terbaru.
+    for n in [*khusus, "rusak.jpg"]:
+        os.utime(folder / "Camera" / n)
+    return sum(1 for f in folder.rglob("*") if f.is_file()), khusus
+
+
+def jalankan(apl, uji, lingkungan, gambar, awal, batas):
+    """Mengembalikan laporan terakhir dari layarnya."""
+    kerja = pathlib.Path(tempfile.mkdtemp())
+    hasil, skrip = kerja / "hasil.json", kerja / "skrip.js"
+    skrip.write_text(f"self.UJI = {json.dumps(uji)};\n" + (ALAT / "uji_layar.js").read_text(encoding="utf-8"), encoding="utf-8")
+    env = {**os.environ, "POTRETKU_HASIL": str(hasil), "POTRETKU_SKRIP": str(skrip), **lingkungan}
+    with open(gambar / f"{awal}.log", "ab") as log:
+        p = subprocess.Popen([apl], env=env, stdout=log, stderr=log)
+    mulai = time.time()
+    while time.time() - mulai < batas:
+        time.sleep(0.2)
+        if not hasil.exists():
+            continue
+        try:
+            h = json.loads(hasil.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if h.get("selesai"):
+            time.sleep(1)
+            return h
+        potret(str(gambar / f"{awal}-{h['potret']}.png"))
+        hasil.unlink()
+    potret(str(gambar / f"{awal}-macet.png"))
+    p.kill()
+    sys.exit(f"{awal}: tidak ada laporan dalam {batas} detik")
+
+
+def periksa(nama, h):
+    print(f"\n== {nama}: versi {h.get('versi')} di {h.get('sistem')}")
+    for k, v in h["langkah"].items():
+        print(("  ok    " if v["ok"] else "  GAGAL ") + k, "" if v["isi"] is None else json.dumps(v["isi"], ensure_ascii=False))
+    for g in h["galat"]:
+        print("  GALAT", g)
+    return not h["galat"] and all(v["ok"] for v in h["langkah"].values()) and h["langkah"]
+
+
+def main():
+    apl, keluar = sys.argv[1], pathlib.Path(sys.argv[2]).resolve()
+    keluar.mkdir(parents=True, exist_ok=True)
+    kerja = pathlib.Path(tempfile.mkdtemp()).resolve()
+    foto, data = kerja / "Foto Uji", kerja / "data"
+    foto.mkdir()
+    data.mkdir()
+    jumlah, khusus = siapkan_foto(foto)
+    (data / "sumber.json").write_text(json.dumps([{"alamat": str(foto)}]))
+    sidik = {f: f.stat().st_mtime_ns for f in foto.rglob("*") if f.is_file()}
+    env = {"POTRETKU_DATA": str(data), "POTRETKU_DAFTAR": "http://127.0.0.1:9/tidak-ada"}
+    baik = periksa("Memakai aplikasi", jalankan(apl, {"jumlah": jumlah, "khusus": khusus, "rusak": ["rusak.jpg"]}, env, keluar, "pakai", 420))
+    if {f: f.stat().st_mtime_ns for f in foto.rglob("*") if f.is_file()} != sidik:
+        print("  GAGAL foto asli berubah")
+        baik = False
+
+    if len(sys.argv) > 4:
+        baru, versi = pathlib.Path(sys.argv[3]), sys.argv[4]
+        situs = kerja / "situs"
+        situs.mkdir()
+        shutil.copy(baru, situs / baru.name)
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=situs))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        akar = f"http://127.0.0.1:{srv.server_port}"
+        benih = {**os.environ, "POTRETKU_BENIH": "uji", "PYTHONUTF8": "1"}
+
+        def tanda(*a):
+            return subprocess.run([PY, ALAT / "tanda_komputer.py", *a], env=benih, check=True, capture_output=True, text=True).stdout.strip()
+
+        (kerja / "catatan.md").write_text("- Percobaan pembaruan\n")
+        bagian = "mac" if MAC else "windows"
+        env |= {"POTRETKU_DAFTAR": f"{akar}/terbaru.json", "POTRETKU_KUNCI": tanda("kunci")}
+
+        def daftar(t):
+            isi = subprocess.run([PY, ALAT / "buat_daftar_versi.py", bagian, baru, versi, f"{akar}/{baru.name}", kerja / "catatan.md"], env={**benih, "TANDA": t}, check=True, capture_output=True, text=True, encoding="utf-8").stdout
+            (situs / "terbaru.json").write_text(isi, encoding="utf-8")
+
+        # Berkas yang ditandatangani untuk versi lain harus ditolak.
+        daftar(tanda("tanda", str(baru), "0.0.1"))
+        h = jalankan(apl, {"baru": versi, "jumlah": jumlah}, env, keluar, "palsu", 180)
+        tolak = h["versi"] != versi and not h["langkah"]["pembaruan"]["ok"] and "rusak" in h["langkah"]["pembaruan"]["isi"]
+        print("\n== Berkas dengan tanda tangan yang salah", "ditolak" if tolak else f"TIDAK DITOLAK {h}")
+        daftar(tanda("tanda", str(baru), versi))
+        h = jalankan(apl, {"baru": versi, "jumlah": jumlah}, env, keluar, "baru", 240)
+        baik = periksa("Memperbarui dari dalam aplikasi", h) and h["versi"] == versi and tolak and baik
+    sys.exit(0 if baik else 1)
+
+
+if __name__ == "__main__":
+    main()

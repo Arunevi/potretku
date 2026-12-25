@@ -15,7 +15,17 @@ pub fn video(path: &Path, batas: Batas) -> Hasil<Terbuka> {
     let k = Command::new("ffmpeg")
         .args(["-v", "error", "-i"])
         .arg(path)
-        .args(["-frames:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "2", "-"])
+        .args([
+            "-frames:v",
+            "1",
+            "-f",
+            "image2pipe",
+            "-c:v",
+            "mjpeg",
+            "-q:v",
+            "2",
+            "-",
+        ])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()

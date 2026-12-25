@@ -72,7 +72,11 @@ fn hari_ini() -> i32 {
 
 impl From<Aturan> for SmartRule {
     fn from(a: Aturan) -> Self {
-        SmartRule { places: a.tempat, years: a.tahun, kinds: a.jenis }
+        SmartRule {
+            places: a.tempat,
+            years: a.tahun,
+            kinds: a.jenis,
+        }
     }
 }
 
@@ -144,12 +148,20 @@ impl Mesin {
             }
             "lokasi" => {
                 let s: Vec<(i64, Option<f64>, Option<f64>)> = isi(v)?;
-                x.set_spots(s.into_iter().map(|(id, lat, lon)| Spot { id, lat, lon }).collect())?;
+                x.set_spots(
+                    s.into_iter()
+                        .map(|(id, lat, lon)| Spot { id, lat, lon })
+                        .collect(),
+                )?;
                 Value::Null
             }
             "cari_tempat" => {
                 ubah = false;
-                let q = v.get("q").and_then(Value::as_str).unwrap_or_default().to_string();
+                let q = v
+                    .get("q")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
                 x.find_places(q, 12).into_iter().map(|p| json!({"n": p.name, "d": p.region, "g": p.country, "lat": p.lat, "lng": p.lon})).collect()
             }
             "folder_sembunyi" => {
@@ -159,7 +171,11 @@ impl Mesin {
                     ya: bool,
                 }
                 let f: F = isi(v)?;
-                x.set_folder_hidden(f.id.parse().map_err(|_| Galat("Folder tidak dikenali.".into()))?, f.ya)?;
+                x.set_folder_hidden(
+                    f.id.parse()
+                        .map_err(|_| Galat("Folder tidak dikenali.".into()))?,
+                    f.ya,
+                )?;
                 Value::Null
             }
             "album_buat" => {
@@ -210,7 +226,10 @@ impl Mesin {
             }
             "nama" => {
                 ubah = false;
-                x.labels()?.into_iter().map(|(id, n, k)| json!([id, n, k])).collect()
+                x.labels()?
+                    .into_iter()
+                    .map(|(id, n, k)| json!([id, n, k]))
+                    .collect()
             }
             "mirip" => {
                 ubah = false;
@@ -232,7 +251,10 @@ impl Mesin {
             }
             "jalur" => {
                 ubah = false;
-                x.located(&isi::<Banyak>(v)?.ids)?.iter().map(|l| alamat(l).to_string_lossy().into_owned()).collect()
+                x.located(&isi::<Banyak>(v)?.ids)?
+                    .iter()
+                    .map(|l| alamat(l).to_string_lossy().into_owned())
+                    .collect()
             }
             _ => return Err(Galat(format!("Perintah {nama} tidak ada."))),
         };
@@ -246,7 +268,14 @@ impl Mesin {
         let k = &self.keadaan;
         let (ke, lembar) = {
             let s = kunci(&self.lembaran);
-            (s.ke, s.berubah.iter().filter(|(_, k)| **k > sejak).map(|(n, k)| [*n, *k as i64]).collect::<Vec<_>>())
+            (
+                s.ke,
+                s.berubah
+                    .iter()
+                    .filter(|(_, k)| **k > sejak)
+                    .map(|(n, k)| [*n, *k as i64])
+                    .collect::<Vec<_>>(),
+            )
         };
         json!({
             "versi": k.versi.load(Relaxed), "memindai": k.memindai.load(Relaxed), "ditemukan": k.ditemukan.load(Relaxed),
@@ -300,10 +329,14 @@ impl Mesin {
     }
 
     fn tambah_sumber(self: &Arc<Self>, a: &str) -> Hasil<Value> {
-        let p = std::fs::canonicalize(a).map_err(|_| Galat("Folder itu tidak ditemukan.".into()))?;
+        let p =
+            std::fs::canonicalize(a).map_err(|_| Galat("Folder itu tidak ditemukan.".into()))?;
         // Windows menulis alamat kanonik sebagai `\\?\C:\...`, yang tidak dikenali Explorer.
         let teks = p.to_string_lossy().into_owned();
-        let teks = teks.strip_prefix(r"\\?\UNC\").map(|t| format!(r"\\{t}")).unwrap_or_else(|| teks.strip_prefix(r"\\?\").unwrap_or(&teks).to_string());
+        let teks = teks
+            .strip_prefix(r"\\?\UNC\")
+            .map(|t| format!(r"\\{t}"))
+            .unwrap_or_else(|| teks.strip_prefix(r"\\?\").unwrap_or(&teks).to_string());
         let p = Path::new(&teks);
         if !p.is_dir() {
             return Err("Pilih foldernya, bukan fotonya.".into());
@@ -314,7 +347,9 @@ impl Mesin {
         }
         // Folder yang lebih luas menggantikan anak-anaknya.
         s.retain(|s| !Path::new(&s.alamat).starts_with(p));
-        s.push(Sumber { alamat: teks.clone() });
+        s.push(Sumber {
+            alamat: teks.clone(),
+        });
         self.simpan_sumber(s)?;
         self.berubah();
         self.pindai_nanti();
@@ -327,7 +362,8 @@ impl Mesin {
         if l.iter().any(|l| !l.trashed) {
             return Err("Hanya foto yang sudah ada di Sampah yang bisa dihapus.".into());
         }
-        let (tetap, boleh): (Vec<Located>, Vec<Located>) = l.into_iter().partition(|l| di_jaringan(Path::new(&l.path)));
+        let (tetap, boleh): (Vec<Located>, Vec<Located>) =
+            l.into_iter().partition(|l| di_jaringan(Path::new(&l.path)));
         let mut gagal = 0;
         let mut hilang = std::collections::HashSet::new();
         for l in &boleh {
@@ -339,7 +375,13 @@ impl Mesin {
             }
         }
         if !hilang.is_empty() {
-            let sisa = self.indeks.located_under("")?.into_iter().map(|l| l.media_id).filter(|m| !hilang.contains(m)).collect();
+            let sisa = self
+                .indeks
+                .located_under("")?
+                .into_iter()
+                .map(|l| l.media_id)
+                .filter(|m| !hilang.contains(m))
+                .collect();
             self.indeks.retain(sisa)?;
         }
         Ok(json!({ "hilang": hilang.len(), "gagal": gagal, "baca": tetap.len() }))
