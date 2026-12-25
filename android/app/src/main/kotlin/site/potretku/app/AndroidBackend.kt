@@ -322,7 +322,7 @@ class AndroidBackend(private val context: Context) : Backend {
     }
 
     override suspend fun trash(ids: List<Long>) = ask(ids) { MediaStore.createTrashRequest(context.contentResolver, it, true) }
-    override suspend fun restore(ids: List<Long>) = ask(ids) { MediaStore.createTrashRequest(context.contentResolver, it, false) }
+    override suspend fun restore(ids: List<Long>) = ask(ids) { MediaStore.createTrashRequest(context.contentResolver, it, true) }
     override suspend fun deleteForever(ids: List<Long>) = ask(ids) { MediaStore.createDeleteRequest(context.contentResolver, it) }
 
     override suspend fun unlock(): Boolean = activity?.unlock() ?: false

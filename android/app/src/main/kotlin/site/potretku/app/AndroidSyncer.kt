@@ -263,7 +263,7 @@ class AndroidSyncer(
             s.queued > 0 -> SyncStatus.Waiting
             else -> SyncStatus.Done
         }
-        val v = SyncView(status, s.nas, s.address, s.total.toInt(), s.safe.toInt(), s.queued.toInt(), s.queuedBytes, s.troubled.toInt(), s.lastDone, now.takeIf { status == SyncStatus.Sending }, access() == Access.Partial)
+        val v = SyncView(status, s.nas, s.address, s.total.toInt(), s.safe.toInt(), s.queued.toInt(), s.queuedBytes, s.troubled.toInt(), s.lastDone, now.takeIf { status == SyncStatus.Sending }, false)
         if (v != view.value) view.value = v
         if (status == SyncStatus.Sending && !handedOver && activity != null && now?.step == SENDING && (s.queuedBytes > LARGE || once)) {
             handedOver = true
