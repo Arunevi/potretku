@@ -85,6 +85,8 @@ jobs:
         working-directory: komputer/aplikasi
         run: |
           mkdir -p "$RUNNER_TEMP/satu" "$RUNNER_TEMP/dua"
+          # Cache membawa pemasang dari bangunan sebelumnya, yang tidak boleh ikut terpasang.
+          rm -rf ../target/release/bundle ../target/universal-apple-darwin/release/bundle
           if [ "$RUNNER_OS" = macOS ]; then
             rustup target add x86_64-apple-darwin aarch64-apple-darwin
             T=../target/universal-apple-darwin/release/bundle

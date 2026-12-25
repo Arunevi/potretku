@@ -315,7 +315,7 @@ pub(crate) fn apply(tx: &Transaction, side: &Side, notes: &Notes) -> Result<bool
         let cover = match (v["cover"].as_str(), mine) {
             // Baru dipilih di sini, tapi fotonya belum dikenal NAS.
             (_, Some((c, None))) => Some(c),
-            (Some(s), Some((c, Some(m)))) if s == **m => Some(c),
+            (Some(s), Some((c, Some(m)))) if s == *m => Some(c),
             // Sampulnya foto yang tidak ada di perangkat ini.
             (Some(s), _) => side.ids.get(s).map(|i| i[0]),
             (None, m) => m.map(|m| m.0),
