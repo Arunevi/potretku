@@ -1,5 +1,5 @@
 // Peta yang digambar sendiri dari peta.bin, jadi lokasi foto tidak pernah dikirim ke layanan peta.
-import { D, T, linimasa, latar, angka, saat } from './data.js'
+import { D, T, linimasa, latar, diLembar, angka, saat } from './data.js'
 import { panggil } from './api.js'
 import { pegas, jepit, campur, halus, Laju, tanpaGerak } from './gerak.js'
 import { $, buat } from './ui.js'
@@ -244,6 +244,9 @@ export class Peta {
       saat('foto', () => {
         this.data()
         this._gugus(1)
+      }),
+      saat('lembar', n => {
+        for (const m of this.mk.values()) if (diLembar(m.wakil, n)) m.e.firstChild.style.cssText = latar(m.wakil, 54, 54)
       }),
       saat('tema', () => {
         this.C = null

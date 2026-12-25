@@ -244,7 +244,7 @@ impl PhotoIndex {
                 let at = dates::days_from_civil(y - n, m, d.min(28)) as i32;
                 let found: Option<(i64, Option<i64>, Option<String>)> = c
                     .prepare_cached(&format!(
-                        "WITH w AS (SELECT p.* FROM photo p WHERE {SHOWN} AND p.screenshot = 0 AND p.day BETWEEN ?1 AND ?2)
+                        "WITH w AS (SELECT p.* FROM photo p WHERE {SHOWN} AND p.screenshot = 0 AND p.taken BETWEEN ?1 * 86400 AND ?2 * 86400 + 86399)
                          SELECT COUNT(*), (SELECT id FROM w ORDER BY favorite DESC, taken LIMIT 1),
                            (SELECT l.name FROM w JOIN place l ON l.id = w.place_id GROUP BY l.id ORDER BY COUNT(*) DESC LIMIT 1) FROM w"
                     ))?

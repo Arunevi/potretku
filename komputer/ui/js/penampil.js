@@ -27,6 +27,7 @@ export class Penampil {
       Lapis.dorong(() => (this.info && !lebar() ? this.bukaInfo(false) : this.zg.t.s > 1.02 ? this.zoomKe(1) : this.tutup())),
       saat('foto', () => this._segar()),
       saat('album', () => this._isi()),
+      saat('lembar', () => this._pita(1)),
     ]
     this.ro = new ResizeObserver(() => this._ukur())
     this.ro.observe(e)

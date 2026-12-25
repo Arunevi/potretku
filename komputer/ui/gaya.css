@@ -3912,6 +3912,12 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* komputer */
+.lembar:focus-visible {
+  outline: 0;
+}
+.lebar .pb-k span {
+  flex: 1 1 150px;
+}
 .lebar .hs-k {
   padding-right: 72px;
 }
