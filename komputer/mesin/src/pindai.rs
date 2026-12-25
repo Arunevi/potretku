@@ -255,12 +255,16 @@ impl Mesin {
                 return Ok(());
             }
         }
+        let _satu = crate::kunci(&self.nas.susun);
+        ada.extend(self.nas.media());
         if self.indeks.retain(ada.iter().copied().collect())? > 0 {
             self.berubah();
         }
         self.keadaan.terakhir.store(chrono::Utc::now().timestamp(), Relaxed);
         self.simpanan.rapikan(&ada)?;
         self.bangunkan();
+        // Foto baru di sini mungkin sama dengan yang ada di NAS.
+        self.nas.bangunkan(std::time::Duration::from_secs(1));
         Ok(())
     }
 }

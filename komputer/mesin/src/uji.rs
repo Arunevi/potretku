@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::salinan::dengan_exif;
 use crate::{Hasil, Luar, Mesin, Sumber};
 
-struct Tanpa;
+pub(crate) struct Tanpa;
 impl Luar for Tanpa {
     fn panggil(&self, _: &str, _: &Value) -> Option<Hasil<Value>> {
         None
@@ -61,7 +61,7 @@ fn kosong() -> Photo {
     }
 }
 
-fn jpeg(warna: u8, waktu: i64, lokasi: Option<(f64, f64)>) -> Vec<u8> {
+pub(crate) fn jpeg(warna: u8, waktu: i64, lokasi: Option<(f64, f64)>) -> Vec<u8> {
     let g = Gambar { lebar: 600, tinggi: 400, rgb: (0..600 * 400).flat_map(|i| [warna, (i % 600 / 3) as u8, 90]).collect() };
     let p = Photo { taken_local: waktu, lat: lokasi.map(|l| l.0), lon: lokasi.map(|l| l.1), camera: Some("Kamera Uji".into()), ..kosong() };
     dengan_exif(&g.jpeg(80).unwrap(), &p, true)
@@ -91,14 +91,14 @@ fn siapkan(nama: &str) -> (Temp, PathBuf, Arc<Mesin>) {
 }
 
 /// Kepala JSON dan jumlah foto dari jawaban `semua`.
-fn semua(m: &Mesin) -> (Value, usize, Vec<u8>) {
+pub(crate) fn semua(m: &Mesin) -> (Value, usize, Vec<u8>) {
     let b = m.semua().unwrap();
     let n = u32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
     let k = b[4 + n..].to_vec();
     (serde_json::from_slice(&b[4..4 + n]).unwrap(), i32::from_le_bytes(k[..4].try_into().unwrap()) as usize, k)
 }
 
-fn nomor(m: &Mesin, nama: &str) -> i64 {
+pub(crate) fn nomor(m: &Mesin, nama: &str) -> i64 {
     m.indeks.labels().unwrap().into_iter().find(|l| l.1 == nama).unwrap_or_else(|| panic!("{nama} tidak ada")).0
 }
 

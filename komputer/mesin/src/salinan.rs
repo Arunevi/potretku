@@ -9,7 +9,7 @@ use potretku_core::{Photo, read_meta_from};
 use potretku_gambar::Batas;
 use serde_json::{Value, json};
 
-use crate::{Galat, Hasil, Mesin, alamat, di_jaringan};
+use crate::{Galat, Hasil, Mesin, di_jaringan};
 
 /// `IMG_1.jpg`, lalu `IMG_1 (2).jpg`, dan seterusnya.
 fn file_baru(folder: &Path, pokok: &str, akhiran: &str) -> Hasil<(File, PathBuf)> {
@@ -41,7 +41,13 @@ impl Mesin {
         let mut jadi: Vec<String> = vec![];
         let mut gagal: Vec<String> = vec![];
         for l in self.indeks.located(ids)? {
-            let asal = alamat(&l);
+            let asal = match self.asal(&l) {
+                Ok(p) => p,
+                Err(e) => {
+                    gagal.push(format!("{}: {e}", l.name));
+                    continue;
+                }
+            };
             let (pokok, akhiran) = pisah(&l.name);
             let hasil = match sisi {
                 Some(s) if !l.mime.starts_with("video/") => (|| {

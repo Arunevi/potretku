@@ -16,7 +16,8 @@ use axum::routing::{get, post};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
-use crate::{Galat, Hasil, Mesin, alamat};
+use crate::{Galat, Hasil, Mesin, alamat, nas::dari_nas};
+use potretku_core::Located;
 
 /// Mengambil file halaman web menurut namanya, misalnya `js/app.js`.
 pub type Halaman = Arc<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
@@ -177,7 +178,9 @@ async fn besar(State(s): State<Isi>, Path((kode, id)): Path<(String, i64)>, h: H
         s.sah(&kode)?;
         let l = s.kerjakan(move |m| m.satu(id)).await?;
         if dikenal_web(&l.mime) {
-            return sebagian(alamat(&l), 0, &l.mime, &h).await;
+            let mime = l.mime.clone();
+            let p = s.kerjakan(move |m| m.asal(&l)).await?;
+            return sebagian(p, 0, &mime, &h).await;
         }
         let _g = s.giliran.acquire().await;
         let b = s.kerjakan(move |m| m.besar(&l)).await?;
@@ -189,10 +192,23 @@ async fn besar(State(s): State<Isi>, Path((kode, id)): Path<(String, i64)>, h: H
 async fn file(State(s): State<Isi>, Path((kode, id)): Path<(String, i64)>, h: HeaderMap) -> Jawab {
     let r = async {
         s.sah(&kode)?;
-        let l = s.kerjakan(move |m| m.satu(id)).await?;
+        let (l, p) = s
+            .kerjakan(move |m| {
+                let l = m.satu(id)?;
+                // Video di NAS langsung diputar sambil diambil, tanpa menunggu semuanya.
+                let p = if dari_nas(&l) { m.nas.tersimpan(&l) } else { Some(alamat(&l)) };
+                Ok((l, p))
+            })
+            .await?;
         // Chromium menolak video/quicktime, padahal isinya sama dengan MP4.
         let mime = if l.mime == "video/quicktime" { "video/mp4" } else { &l.mime };
-        sebagian(alamat(&l), 0, mime, &h).await
+        match p {
+            Some(p) => sebagian(p, 0, mime, &h).await,
+            None => {
+                let mime = mime.to_string();
+                dari_jauh(&s, l, &mime, &h).await
+            }
+        }
     };
     satukan(r.await)
 }
@@ -203,7 +219,7 @@ async fn gerak(State(s): State<Isi>, Path((kode, id)): Path<(String, i64)>, h: H
         s.sah(&kode)?;
         let (p, awal) = s
             .kerjakan(move |m| {
-                let p = alamat(&m.satu(id)?);
+                let p = m.asal(&m.satu(id)?)?;
                 let awal = potretku_core::motion_offset_in(&mut std::fs::File::open(&p)?).ok_or(Galat("Foto ini tidak punya video.".into()))?;
                 Ok((p, awal))
             })
@@ -218,27 +234,64 @@ async fn sebagian(p: PathBuf, awal: u64, mime: &str, h: &HeaderMap) -> Result<Ja
     let hilang = |_| tolak(StatusCode::NOT_FOUND, "File aslinya tidak ditemukan. Mungkin disknya sedang tidak tersambung.");
     let mut f = tokio::fs::File::open(&p).await.map_err(hilang)?;
     let panjang = f.metadata().await.map_err(hilang)?.len().saturating_sub(awal);
-    let minta = h.get(header::RANGE).and_then(|r| r.to_str().ok()).and_then(|r| rentang(r, panjang));
-    let (a, b) = match minta {
+    let (minta, a, b) = diminta(h, panjang)?;
+    f.seek(SeekFrom::Start(awal + a)).await.map_err(hilang)?;
+    let aliran = tokio_util::io::ReaderStream::with_capacity(f.take(b - a), 128 * 1024);
+    Ok(potongan(mime, Body::from_stream(aliran), minta, a, b, panjang))
+}
+
+/// Isi file di NAS, diteruskan sambil diterima.
+async fn dari_jauh(s: &Isi, l: Located, mime: &str, h: &HeaderMap) -> Result<Jawab, Jawab> {
+    let panjang = l.size as u64;
+    let (minta, a, b) = diminta(h, panjang)?;
+    let isi = s.kerjakan(move |m| m.nas.alirkan(&l, a)).await?;
+    let (kirim, mut terima) = tokio::sync::mpsc::channel::<std::io::Result<Bytes>>(8);
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read;
+        let mut isi = isi.take(b - a);
+        loop {
+            let mut p = vec![0; 128 * 1024];
+            let h = match isi.read(&mut p) {
+                Ok(0) => return,
+                Ok(n) => {
+                    p.truncate(n);
+                    Ok(p.into())
+                }
+                Err(e) => Err(e),
+            };
+            // Berhenti begitu pemutarnya ditutup.
+            if kirim.blocking_send(h).is_err() {
+                return;
+            }
+        }
+    });
+    let aliran = futures_util::stream::poll_fn(move |c| terima.poll_recv(c));
+    Ok(potongan(mime, Body::from_stream(aliran), minta, a, b, panjang))
+}
+
+/// Apakah sebagian saja yang diminta, dan rentangnya.
+fn diminta(h: &HeaderMap, panjang: u64) -> Result<(bool, u64, u64), Jawab> {
+    match h.get(header::RANGE).and_then(|r| r.to_str().ok()).and_then(|r| rentang(r, panjang)) {
         Some(Err(())) => {
             let mut r = tolak(StatusCode::RANGE_NOT_SATISFIABLE, "Di luar isi file.");
             r.headers_mut().insert(header::CONTENT_RANGE, HeaderValue::from_str(&format!("bytes */{panjang}")).unwrap());
-            return Err(r);
+            Err(r)
         }
-        Some(Ok(x)) => x,
-        None => (0, panjang),
-    };
-    f.seek(SeekFrom::Start(awal + a)).await.map_err(hilang)?;
-    let aliran = tokio_util::io::ReaderStream::with_capacity(f.take(b - a), 128 * 1024);
-    let mut r = kirim(mime, Body::from_stream(aliran), true);
+        Some(Ok((a, b))) => Ok((true, a, b)),
+        None => Ok((false, 0, panjang)),
+    }
+}
+
+fn potongan(mime: &str, isi: Body, minta: bool, a: u64, b: u64, panjang: u64) -> Jawab {
+    let mut r = kirim(mime, isi, true);
     let k = r.headers_mut();
     k.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     k.insert(header::CONTENT_LENGTH, HeaderValue::from(b - a));
-    if minta.is_some() {
+    if minta {
         k.insert(header::CONTENT_RANGE, HeaderValue::from_str(&format!("bytes {a}-{}/{panjang}", b - 1)).unwrap());
         *r.status_mut() = StatusCode::PARTIAL_CONTENT;
     }
-    Ok(r)
+    r
 }
 
 /// `bytes=a-b` menjadi rentang setengah terbuka. Bentuk lain diabaikan.

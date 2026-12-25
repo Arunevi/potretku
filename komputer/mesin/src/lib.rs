@@ -4,12 +4,15 @@
 //! pembaruan dititipkan lewat [`Luar`], jadi semua yang di sini bisa diuji tanpa layar.
 
 pub mod layanan;
+mod nas;
 mod perintah;
 mod pindai;
 mod salinan;
 mod simpanan;
 #[cfg(test)]
 mod uji;
+#[cfg(all(test, target_os = "linux"))]
+mod uji_nas;
 mod video;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -97,6 +100,7 @@ pub struct Mesin {
     /// Nomor foto, versi filenya, dan hasil ubahannya.
     besar: Mutex<Terakhir>,
     luar: Box<dyn Luar>,
+    nas: nas::SisiNas,
 }
 
 const KECIL: Batas = Batas { pendek: 400, panjang: 1280 };
@@ -125,8 +129,11 @@ impl Mesin {
             .thread_name(|i| format!("gambar-{i}"))
             .build()
             .map_err(|e| Galat(e.to_string()))?;
+        let indeks = PhotoIndex::open(folder.join("indeks.db").to_string_lossy().into_owned())?;
+        let dikenal = indeks.located_under(nas::AWALAN)?.into_iter().map(|l| l.media_id).collect();
         let m = Arc::new(Self {
-            indeks: PhotoIndex::open(folder.join("indeks.db").to_string_lossy().into_owned())?,
+            nas: nas::SisiNas::buka(folder, dikenal)?,
+            indeks,
             simpanan: simpanan::Simpanan::buka(&folder.join("gambar.db"))?,
             pengaturan,
             sumber: Mutex::new(sumber),
@@ -167,6 +174,7 @@ impl Mesin {
             }
         });
         self.pindai_nanti();
+        self.jaga_nas();
     }
 
     pub fn pindai_nanti(self: &Arc<Self>) {
@@ -194,11 +202,16 @@ impl Mesin {
 
     /// File asli foto-foto ini, untuk diseret, disalin, atau dibuka aplikasi lain.
     pub fn berkas(self: &Arc<Self>, ids: &[i64]) -> Hasil<Vec<PathBuf>> {
-        let l: Vec<_> = self.indeks.located(ids)?.iter().map(alamat).collect();
+        let l = self.indeks.located(ids)?.iter().map(|l| self.asal(l)).collect::<Hasil<Vec<_>>>()?;
         if l.is_empty() || l.iter().any(|a| !a.exists()) {
             return Err("File aslinya sedang tidak terjangkau.".into());
         }
         Ok(l)
+    }
+
+    /// Berapa dari foto ini yang isinya masih harus diambil dari NAS.
+    pub fn perlu_diambil(&self, ids: &[i64]) -> Hasil<usize> {
+        Ok(self.indeks.located(ids)?.iter().filter(|l| nas::dari_nas(l) && self.nas.tersimpan(l).is_none()).count())
     }
 
     /// Gambar yang menempel di penunjuk selama foto diseret keluar.
@@ -231,6 +244,7 @@ impl Mesin {
         let mut kurang: Vec<Located> = self.indeks.located_under("")?.into_iter().filter(|l| versi.get(&l.media_id) != Some(&versi_file(l))).collect();
         // Foto baru lebih mungkin dilihat dulu.
         kurang.sort_by_key(|l| std::cmp::Reverse(l.modified));
+        let (jauh, kurang): (Vec<_>, Vec<_>) = kurang.into_iter().partition(nas::dari_nas);
         self.keadaan.gambar_selesai.store(0, Relaxed);
         self.keadaan.gambar_semua.store(kurang.len(), Relaxed);
         for k in kurang.chunks(64) {
@@ -240,9 +254,11 @@ impl Mesin {
             self.pekerja.install(|| k.par_iter().for_each(|l| _ = self.kecil(l)));
             self.keadaan.gambar_selesai.fetch_add(k.len(), Relaxed);
         }
+        self.keadaan.gambar_selesai.store(0, Relaxed);
+        let h = self.lengkapi_gambar_nas(jauh);
         self.keadaan.gambar_semua.store(0, Relaxed);
         self.keadaan.gambar_selesai.store(0, Relaxed);
-        Ok(())
+        h
     }
 
     /// JPEG kecil milik satu foto. Dibuat dulu kalau belum ada.
@@ -272,6 +288,15 @@ impl Mesin {
     }
 
     fn buat_kecil(&self, l: &Located, v: i64) -> Hasil<Option<Vec<u8>>> {
+        if nas::dari_nas(l) {
+            return match self.nas.kecil(l)? {
+                Some((g, asli)) => self.simpan_kecil(l, v, &g, asli).map(Some),
+                None => {
+                    self.simpanan.simpan(l.media_id, v, None)?;
+                    Ok(None)
+                }
+            };
+        }
         let p = alamat(l);
         // Pembaca gambar bisa panik karena file rusak, dan satu file tidak boleh menghentikan semuanya.
         let buka = std::panic::catch_unwind(|| if l.mime.starts_with("video/") { potretku_gambar::video(&p, KECIL) } else { potretku_gambar::foto(&p, KECIL) });
@@ -282,8 +307,12 @@ impl Mesin {
             }
             return Ok(None);
         };
+        self.simpan_kecil(l, v, &gambar, asli).map(Some)
+    }
+
+    fn simpan_kecil(&self, l: &Located, v: i64, gambar: &potretku_gambar::Gambar, asli: (u32, u32)) -> Hasil<Vec<u8>> {
         let j = gambar.jpeg(82)?;
-        self.simpanan.simpan(l.media_id, v, Some((&j, &gambar)))?;
+        self.simpanan.simpan(l.media_id, v, Some((&j, gambar)))?;
         self.indeks.store_colors(vec![l.id], vec![gambar.warna() as i32])?;
         if !l.mime.starts_with("video/") {
             self.indeks.store_hashes(vec![l.id], vec![gambar.sidik()?])?;
@@ -299,7 +328,7 @@ impl Mesin {
         s.ke += 1;
         let ke = s.ke;
         s.berubah.insert(l.id / i64::from(LEMBAR * LEMBAR), ke);
-        Ok(Some(j))
+        Ok(j)
     }
 
     /// Satu lembar berisi 256 gambar mungil, dipakai grid sebelum gambar kecilnya datang.
@@ -336,7 +365,7 @@ impl Mesin {
         if let Some(x) = kunci(&self.besar).iter().find(|x| (x.0, x.1) == (l.id, v)) {
             return Ok(x.2.clone());
         }
-        let b = Arc::new(potretku_gambar::foto(&alamat(l), BESAR)?.gambar.jpeg(90)?);
+        let b = Arc::new(potretku_gambar::foto(&self.asal(l)?, BESAR)?.gambar.jpeg(90)?);
         let mut s = kunci(&self.besar);
         s.push_back((l.id, v, b.clone()));
         while s.len() > 8 {

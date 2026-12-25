@@ -113,6 +113,16 @@ impl Gambar {
         image::load_from_memory_with_format(b, image::ImageFormat::Jpeg).map(Self::dari).map_err(|e| e.to_string())
     }
 
+    /// JPEG, PNG, atau WebP dari memori.
+    pub fn dari_isi(b: &[u8]) -> Hasil<Self> {
+        image::load_from_memory(b).map(Self::dari).map_err(|e| e.to_string())
+    }
+
+    pub fn batasi(&self, b: Batas) -> Hasil<Self> {
+        let (w, h) = b.pas(self.lebar, self.tinggi);
+        self.ubah_ukuran(w, h)
+    }
+
     /// Mengecilkan persis ke `w` x `h`, walau bentuknya jadi gepeng.
     pub fn ubah_ukuran(&self, w: u32, h: u32) -> Hasil<Self> {
         if (w, h) == (self.lebar, self.tinggi) {

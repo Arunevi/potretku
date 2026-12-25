@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::{Galat, Hasil, LEMBAR, Mesin, Sumber, alamat, di_jaringan, kunci, pindai};
+use crate::{Galat, Hasil, LEMBAR, Mesin, Sumber, alamat, di_jaringan, kunci, nas::{AWALAN, dari_nas}, pindai};
 
 #[derive(Deserialize)]
 struct Banyak {
@@ -79,6 +79,9 @@ impl From<Aturan> for SmartRule {
 impl Mesin {
     pub(crate) fn panggil(self: &Arc<Self>, nama: &str, v: Value) -> Hasil<Value> {
         if let Some(h) = self.luar.panggil(nama, &v) {
+            return h;
+        }
+        if let Some(h) = self.perintah_nas(nama, &v) {
             return h;
         }
         let x = &self.indeks;
@@ -232,12 +235,14 @@ impl Mesin {
             }
             "jalur" => {
                 ubah = false;
-                x.located(&isi::<Banyak>(v)?.ids)?.iter().map(|l| alamat(l).to_string_lossy().into_owned()).collect()
+                x.located(&isi::<Banyak>(v)?.ids)?.iter().filter(|l| !dari_nas(l)).map(|l| alamat(l).to_string_lossy().into_owned()).collect()
             }
             _ => return Err(Galat(format!("Perintah {nama} tidak ada."))),
         };
         if ubah {
             self.berubah();
+            // Ditunggu sebentar, supaya beberapa perubahan beruntun dikirim sekaligus.
+            self.nas.bangunkan(std::time::Duration::from_secs(3));
         }
         Ok(h)
     }
@@ -252,7 +257,7 @@ impl Mesin {
             "versi": k.versi.load(Relaxed), "memindai": k.memindai.load(Relaxed), "ditemukan": k.ditemukan.load(Relaxed),
             "dibaca": k.dibaca.load(Relaxed), "perlu": k.perlu_dibaca.load(Relaxed),
             "gambar": [k.gambar_selesai.load(Relaxed), k.gambar_semua.load(Relaxed)],
-            "terakhir": k.terakhir.load(Relaxed), "lembar_ke": ke, "lembar": lembar,
+            "terakhir": k.terakhir.load(Relaxed), "lembar_ke": ke, "lembar": lembar, "nas": self.nas_json(),
         })
     }
 
@@ -279,6 +284,7 @@ impl Mesin {
                 let p = Path::new(&s.alamat);
                 json!({"alamat": s.alamat, "ada": p.is_dir(), "baca": di_jaringan(p)})
             }).collect::<Vec<_>>(),
+            "nas": self.nas_json(),
             "setelan": x.setting("layar_komputer".into())?.and_then(|s| serde_json::from_str::<Value>(&s).ok()),
         })
         .to_string();
@@ -292,10 +298,13 @@ impl Mesin {
     fn rincian(&self, p: Photo) -> Hasil<Value> {
         let utuh = format!("{}{}", p.path, p.name);
         let a = Path::new(&utuh);
+        let jauh = p.path.starts_with(AWALAN);
+        // Untuk foto di komputer ini, letak salinannya di NAS kalau ada.
+        let di_nas = if jauh { Some(utuh[AWALAN.len()..].trim_start_matches("new/").to_string()) } else { self.indeks.known_path(p.id)? };
         Ok(json!({
             "id": p.id, "nama": p.name, "jalur": p.path, "folder": p.folder, "mime": p.mime, "besar": p.size, "waktu": p.taken_local,
             "keterangan": p.caption, "kamera": p.camera, "lensa": p.lens, "iso": p.iso, "f": p.f_number, "s": p.exposure, "mm": p.focal_mm,
-            "ada": a.exists(), "baca": di_jaringan(a),
+            "ada": jauh || a.exists(), "baca": jauh || di_jaringan(a), "nas": jauh, "di_nas": di_nas,
         }))
     }
 
@@ -327,7 +336,7 @@ impl Mesin {
         if l.iter().any(|l| !l.trashed) {
             return Err("Hanya foto yang sudah ada di Sampah yang bisa dihapus.".into());
         }
-        let (tetap, boleh): (Vec<Located>, Vec<Located>) = l.into_iter().partition(|l| di_jaringan(Path::new(&l.path)));
+        let (tetap, boleh): (Vec<Located>, Vec<Located>) = l.into_iter().partition(|l| dari_nas(l) || di_jaringan(Path::new(&l.path)));
         let mut gagal = 0;
         let mut hilang = std::collections::HashSet::new();
         for l in &boleh {

@@ -361,6 +361,13 @@ impl PhotoIndex {
         Ok(s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Letak salinan foto ini di NAS, menurut `remember_files`.
+    pub fn known_path(&self, photo_id: i64) -> Result<Option<String>> {
+        let c = lock(&self.reader);
+        let r = c.prepare_cached(&format!("SELECT s.path FROM photo p JOIN sync_item s ON {FRESH} WHERE p.id = ? AND s.safe = 1"))?.query_row([photo_id], |r| r.get(0));
+        Ok(r.optional()?.flatten())
+    }
+
     /// Menyamakan catatan dengan perangkat lain lewat NAS. Mengembalikan benar kalau ada yang berubah di sini.
     pub fn share(&self, nas: &Nas) -> Result<bool, SyncError> {
         let library = nas.status()?.library;
