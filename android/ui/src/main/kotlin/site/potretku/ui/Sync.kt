@@ -592,7 +592,7 @@ private fun DevicesCard(app: AppState, v: SyncView) {
     }
 }
 
-private fun nasTrashSheet(app: AppState) = app.overlays.sheet("Tempat sampah NAS") { _ ->
+fun nasTrashSheet(app: AppState) = app.overlays.sheet("Tempat sampah NAS") { _ ->
     val s = app.backend.syncer
     var list by remember { mutableStateOf<List<NasTrashInfo>?>(null) }
     var away by remember { mutableStateOf(false) }
