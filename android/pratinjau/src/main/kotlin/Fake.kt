@@ -17,6 +17,7 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
     override val scan = mutableStateOf<Scan?>(Scan(1200, 48600))
     override val version = "0.1.0"
     override val people = FakePeople(images, all) { revision.intValue++ }
+    override val updater = FakeUpdater()
     val favorites = HashSet<Long>()
     val trashed = LinkedHashSet<Long>()
     val albums = LinkedHashMap<Long, Pair<String, MutableSet<Long>>>().apply {
@@ -131,6 +132,17 @@ class FakeBackend(override val images: SampleImages, var all: Timeline) : Backen
     override fun Video(control: VideoControl, modifier: Modifier) {
         LaunchedEffect(control) { control.duration = 34_000; control.position = 9_000 }
     }
+}
+
+class FakeUpdater : Updater {
+    override val found = mutableStateOf<NewVersion?>(null)
+    override val step = mutableStateOf<UpdateStep>(UpdateStep.Idle)
+    override val quiet = mutableStateOf(false)
+    var permission = true
+    override fun asksPermission() = permission
+    override fun check() { step.value = UpdateStep.Latest }
+    override fun install() { step.value = UpdateStep.Downloading(0.43f) }
+    override fun later() { quiet.value = true }
 }
 
 val REGIONS = mapOf(1 to "Jawa Barat", 2 to "Jawa Barat", 3 to "DKI Jakarta", 4 to "DI Yogyakarta", 5 to "Bali")

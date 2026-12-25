@@ -5,6 +5,9 @@ plugins {
 
 val abis = providers.gradleProperty("abi").getOrElse("arm64-v8a").split(",")
 val inti = layout.buildDirectory.dir("inti").get().asFile
+
+// Alamat daftar versi terbaru. Uji emulator menggantinya dengan server di komputer.
+val sumber = providers.gradleProperty("sumber").getOrElse("https://github.com/Arunevi/potretku/releases/latest/download/terbaru.json")
 val key: String? = System.getenv("POTRETKU_KEYSTORE")
 
 android {
@@ -14,10 +17,15 @@ android {
         applicationId = "site.potretku.app"
         minSdk = 30
         targetSdk = 36
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.1.0"
+        versionName = "0.2.0"
+        providers.gradleProperty("versi").orNull?.let { versionName = it }
+        // Dihitung dari nama versi, jadi selalu naik. Rumusnya sama dengan alat/buat_daftar_versi.py.
+        versionCode = versionName!!.split(".").fold(0) { n, s -> n * 100 + s.toInt() }
+        buildConfigField("String", "SUMBER", "\"$sumber\"")
+        manifestPlaceholders["tanpaEnkripsi"] = sumber.startsWith("http:")
         ndk { abiFilters += abis }
     }
+    buildFeatures.buildConfig = true
     // Kunci hanya ada di GitHub Secrets. Tanpa itu, hasilnya ditandatangani kunci uji.
     signingConfigs {
         if (key != null) create("tetap") {

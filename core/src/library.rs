@@ -13,6 +13,8 @@ pub const FLAG_VIDEO: u8 = 1;
 pub const FLAG_FAVORITE: u8 = 2;
 pub const FLAG_MOTION: u8 = 4;
 pub const FLAG_GIF: u8 = 8;
+/// Masih di antrean kiriman ke NAS.
+pub const FLAG_WAITING: u8 = 16;
 
 const SCHEMA: &str = "
 CREATE TABLE photo(
@@ -280,6 +282,7 @@ impl PhotoIndex {
             tx.commit()?;
         }
         crate::people::prepare(&c)?;
+        c.execute_batch(crate::sync::SCHEMA)?;
         Ok(Arc::new(Self { reader: Mutex::new(connect(&path)?), files: Mutex::new(connect(&path)?), writer: Mutex::new(c) }))
     }
 
@@ -787,8 +790,9 @@ struct Packed {
 }
 
 fn pack(c: &Connection, filter: &str, args: Vec<Value>) -> Result<Vec<u8>> {
+    let waiting = crate::sync::waiting(c)?;
     let mut s = c.prepare(&format!(
-        "SELECT p.id, p.media_id, p.day, p.duration_ms, p.color, p.width, p.height, p.video, p.favorite, p.motion, p.mime = 'image/gif', p.place_id
+        "SELECT p.id, p.media_id, p.day, p.duration_ms, p.color, p.width, p.height, p.video, p.favorite, p.motion, p.mime = 'image/gif', p.place_id, {waiting}
          FROM photo p WHERE {filter} ORDER BY p.taken DESC, p.id DESC"
     ))?;
     let rows = s.query_map(params_from_iter(args), |r| {
@@ -802,7 +806,7 @@ fn pack(c: &Connection, filter: &str, args: Vec<Value>) -> Result<Vec<u8>> {
             color: r.get::<_, i64>(4)? as i32,
             place: r.get::<_, Option<i32>>(11)?.unwrap_or(0),
             ratio: if w > 0 && h > 0 { w as f32 / h as f32 } else { 1.0 },
-            flags: flag(7, FLAG_VIDEO)? | flag(8, FLAG_FAVORITE)? | flag(9, FLAG_MOTION)? | flag(10, FLAG_GIF)?,
+            flags: flag(7, FLAG_VIDEO)? | flag(8, FLAG_FAVORITE)? | flag(9, FLAG_MOTION)? | flag(10, FLAG_GIF)? | flag(12, FLAG_WAITING)?,
         })
     })?;
     Ok(pack_rows(rows.collect::<rusqlite::Result<_>>()?))

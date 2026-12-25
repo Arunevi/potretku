@@ -19,8 +19,8 @@ adb shell 'rm -rf /sdcard/DCIM/*; mkdir -p /sdcard/DCIM/Wajah'
 adb push /tmp/latar/. /sdcard/DCIM/ >/dev/null
 adb push /tmp/wajah/. /sdcard/DCIM/Wajah/ >/dev/null
 adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
-adb install -r "$apk" >/dev/null || exit 1
-adb shell pm clear $app >/dev/null
+adb uninstall $app >/dev/null
+adb install "$apk" >/dev/null || exit 1
 for p in READ_MEDIA_IMAGES READ_MEDIA_VIDEO ACCESS_MEDIA_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $app android.permission.$p; done
 read -r W H < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
 X=$((W / 2))

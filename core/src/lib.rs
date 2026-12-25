@@ -1,14 +1,15 @@
 //! Inti Potretku. Dipakai bersama oleh aplikasi Android, komputer, dan layanan NAS.
 
 mod cluster;
-mod dates;
-mod face;
+pub mod dates;
 mod extra;
+mod face;
 mod geo;
 mod library;
-mod meta;
+pub mod meta;
 mod people;
 mod search;
+mod sync;
 
 use std::fs::File;
 use std::mem::ManuallyDrop;
@@ -19,6 +20,7 @@ pub use library::*;
 pub use meta::Meta;
 pub use people::*;
 pub use search::{Chip, ChipKind};
+pub use sync::*;
 
 uniffi::setup_scaffolding!();
 

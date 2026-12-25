@@ -50,6 +50,12 @@ fun PotretkuApp(app: AppState, font: FontFamily, systemReduceMotion: Boolean, in
         val b = app.backend
         LaunchedEffect(b.revision.value) { app.placeNames = b.places().associate { it.id.toInt() to it.name } }
         LaunchedEffect(b.revision.value) { app.smartAlbums = b.albums().filter { it.rule != null }.mapTo(HashSet()) { it.id } }
+        // Potretku ditutup Android saat diperbarui, jadi kabari hasilnya saat dibuka lagi.
+        LaunchedEffect(Unit) {
+            val before = b.setting("versi")
+            if (before != b.version) b.putSetting("versi", b.version)
+            if (before != null && before != b.version) app.overlays.say("Potretku sekarang versi ${b.version}", Glyph.Check)
+        }
         Box(Modifier.fillMaxSize().background(palette.background)) {
             TabHost(app, insets)
             BottomBar(app, insets, Modifier.align(Alignment.BottomCenter))

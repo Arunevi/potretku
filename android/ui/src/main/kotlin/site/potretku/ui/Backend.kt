@@ -30,6 +30,7 @@ interface Backend {
     val scan: State<Scan?>
     val version: String
     val people: PeopleBackend
+    val updater: Updater
 
     fun today(): Int
 

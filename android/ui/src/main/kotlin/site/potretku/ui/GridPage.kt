@@ -143,6 +143,7 @@ fun GridPage(
                 ) {
                     if (root) Column {
                         Spacer(Modifier.height(bar))
+                        UpdateCard(app, Modifier.padding(bottom = 10.dp))
                         if (app.memories && memories.isNotEmpty()) MemoryRow(app, memories, Modifier.padding(bottom = 6.dp))
                     } else if (person != null) {
                         SideEffect { app.portraitTop = with(d) { (bar - 6.dp).toPx() } }

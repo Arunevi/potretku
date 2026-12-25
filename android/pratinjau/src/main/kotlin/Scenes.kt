@@ -137,6 +137,18 @@ app.changeTheme(ThemeChoice.Dark); repeat(40) { Thread.sleep(8); s.frames(1) }; 
         app.changeTheme(ThemeChoice.Dark); run(20); s.shot("orang-18-gelap")
         s
     },
+    "pembaruan" to {
+        val (s, app) = whole(out, images)
+        val u = app.backend.updater as FakeUpdater
+        u.found.value = NewVersion("0.2.0", 16_707_669, listOf("Sinkron ke NAS lewat Wi-Fi rumah, foto asli tetap di HP.", "Pencarian lebih cepat.", "Peta tidak lagi berkedip saat diperbesar."))
+        s.frames(40); s.shot("baru-a-kartu")
+        updateSheet(app); s.frames(40); s.shot("baru-b-lembar")
+        u.install(); s.frames(40); s.shot("baru-c-unduh")
+        u.step.value = UpdateStep.Failed("Unduhan terputus. Ketuk Perbarui untuk melanjutkan."); s.frames(40); s.shot("baru-d-gagal")
+        app.back(); s.frames(40); app.changeTheme(ThemeChoice.Dark); s.frames(20); s.shot("baru-e-gelap")
+        app.push(Route.Settings); s.frames(40); s.drag(200f, 700f, 200f, 100f, 6); s.frames(60); s.shot("baru-f-atur")
+        s
+    },
     "gelap" to {
         val (s, app) = whole(out, images)
         app.changeTheme(ThemeChoice.Dark); s.frames(10); s.shot("gelap-1")

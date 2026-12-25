@@ -93,7 +93,8 @@ fun SettingsScreen(app: AppState, insets: PaddingValues, onBack: () -> Unit) {
                 b.scan.value?.let { ListRow("Membaca lokasi foto", glyph = Glyph.Info, sub = "Tersisa ${Fmt.number(it.left)} dari ${Fmt.number(it.total)}") }
             }
             Group("Tentang") {
-                ListRow("Potretku ${b.version}", sub = "Semua foto, lokasi, dan indeks tetap di HP ini. Aplikasi ini tidak memakai internet.", glyph = Glyph.Lock)
+                ListRow("Potretku ${b.version}", sub = "Semua foto, lokasi, dan indeks tetap di HP ini. Internet hanya dipakai untuk mengambil versi baru.", glyph = Glyph.Lock)
+                UpdateRow(app)
                 ListRow("Sumber data", sub = "Nama tempat dari GeoNames (CC BY 4.0). Peta dari Natural Earth. Huruf Plus Jakarta Sans (OFL). Pengenal wajah YuNet (MIT) dan SFace (Apache 2.0) dari OpenCV Zoo.", glyph = Glyph.Info)
             }
         }

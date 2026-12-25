@@ -29,6 +29,36 @@ pub fn read<R: Read + Seek>(mut src: R, mime: &str) -> Meta {
     m
 }
 
+/// Ukuran gambar atau video setelah ditegakkan, dan panjang videonya.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Shape {
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub duration_ms: Option<u64>,
+}
+
+pub fn shape<R: Read + Seek>(mut src: R, mime: &str) -> Shape {
+    if mime.starts_with("video/") {
+        return video_shape(&mut src).unwrap_or_default();
+    }
+    let turned = src.seek(SeekFrom::Start(0)).is_ok() && {
+        let mut reader = exif::Reader::new();
+        reader.continue_on_error(true);
+        let ex = match reader.read_from_container(&mut BufReader::new(&mut src)) {
+            Ok(e) => Some(e),
+            Err(exif::Error::PartialResult(p)) => Some(p.into_inner().0),
+            Err(_) => None,
+        };
+        ex.and_then(|e| e.get_field(exif::Tag::Orientation, exif::In::PRIMARY)?.value.get_uint(0)).is_some_and(|o| (5..=8).contains(&o))
+    };
+    if src.seek(SeekFrom::Start(0)).is_err() {
+        return Shape::default();
+    }
+    let Ok(s) = imagesize::reader_size(BufReader::new(src)) else { return Shape::default() };
+    let (w, h) = if turned { (s.height, s.width) } else { (s.width, s.height) };
+    Shape { width: u32::try_from(w).ok(), height: u32::try_from(h).ok(), duration_ms: None }
+}
+
 fn image<R: Read + Seek>(src: R) -> Meta {
     use exif::{In, Tag, Value};
     let mut m = Meta::default();
@@ -220,6 +250,42 @@ fn video<R: Read + Seek>(src: &mut R) -> Option<Meta> {
     Some(m)
 }
 
+fn video_shape<R: Read + Seek>(src: &mut R) -> Option<Shape> {
+    let len = src.seek(SeekFrom::End(0)).ok()?;
+    let moov = atoms(src, 0, len).into_iter().find(|a| &a.kind == b"moov")?;
+    let mut out = Shape::default();
+    let u32_at = |b: &[u8], at: usize| Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?));
+    for a in atoms(src, moov.body, moov.end) {
+        match &a.kind {
+            b"mvhd" => {
+                let b = body(src, &a, 128)?;
+                let (scale, long) = if b.first() == Some(&1) {
+                    (u32_at(&b, 20), u32_at(&b, 24).zip(u32_at(&b, 28)).map(|(h, l)| u64::from(h) << 32 | u64::from(l)))
+                } else {
+                    (u32_at(&b, 12), u32_at(&b, 16).map(u64::from))
+                };
+                out.duration_ms = long.zip(scale.filter(|s| *s > 0)).map(|(d, s)| (u128::from(d) * 1000 / u128::from(s)) as u64);
+            }
+            b"trak" => {
+                let Some(t) = atoms(src, a.body, a.end).into_iter().find(|t| &t.kind == b"tkhd") else { continue };
+                let b = body(src, &t, 128)?;
+                let at = if b.first() == Some(&1) { 52 } else { 40 };
+                // Matriks 3x3, lalu lebar dan tinggi. Jalur suara berukuran nol.
+                let turned = u32_at(&b, at) == Some(0) && u32_at(&b, at + 4) != Some(0);
+                if let (Some(w), Some(h)) = (u32_at(&b, at + 36), u32_at(&b, at + 40))
+                    && w >> 16 > 0
+                    && h >> 16 > 0
+                {
+                    let (w, h) = if turned { (h, w) } else { (w, h) };
+                    (out.width, out.height) = (Some(w >> 16), Some(h >> 16));
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
 fn scan_iso6709(b: &[u8]) -> Option<(f64, f64)> {
     let mut i = 0;
     while i < b.len() {
@@ -279,11 +345,23 @@ mod tests {
     }
 
     #[test]
+    fn ukuran_dan_panjang_video() {
+        let be = |v: &[u32]| v.iter().flat_map(|x| x.to_be_bytes()).collect::<Vec<u8>>();
+        let mvhd = be(&[0, 0, 0, 600, 7500, 0]);
+        // Direkam tegak: matriksnya memutar 90 derajat.
+        let tkhd = be(&[0, 0, 0, 1, 0, 7500, 0, 0, 0, 0, 0, 0x10000, 0, 0xffff0000, 0, 0, 0, 0, 0x40000000, 1920 << 16, 1080 << 16]);
+        let f = [atom(b"ftyp", b"isom"), atom(b"moov", &[atom(b"mvhd", &mvhd), atom(b"trak", &atom(b"tkhd", &tkhd))].concat())].concat();
+        let s = shape(Cursor::new(f), "video/mp4");
+        assert_eq!(s, Shape { width: Some(1080), height: Some(1920), duration_ms: Some(12_500) });
+    }
+
+    #[test]
     fn isi_rusak_tidak_panik() {
         for n in 0..400usize {
             let b: Vec<u8> = (0..n).map(|i| (i * 31 + n * 7) as u8).collect();
             for mime in ["image/jpeg", "image/heic", "video/mp4", "image/png"] {
                 read(Cursor::new(b.clone()), mime);
+                shape(Cursor::new(b.clone()), mime);
             }
             motion_offset(&mut Cursor::new(b));
         }
