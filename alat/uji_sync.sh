@@ -71,8 +71,12 @@ cp "$lama" "$d/lama/Foto lama/dari dulu.jpg"
 sha_lama=$(sha256sum < "$lama" | cut -d' ' -f1)
 POTRETKU_TUJUAN=$d/tujuan POTRETKU_DATA=$d/data POTRETKU_LAMA=$d/lama POTRETKU_PORT=8471 POTRETKU_SISA_GB=1 POTRETKU_NAMA="NAS uji" "$nas" > "$out/nas.txt" 2>&1 & layanan=$!
 trap 'kill $jaringan $layanan 2>/dev/null; rm -rf "$d"' EXIT
-sleep 2
-kode=$(sed -n 's/^Kode   : //p' "$out/nas.txt" | tail -1)
+for _ in $(seq 60); do
+  kode=$(sed -n 's/^Kode   : //p' "$out/nas.txt" | tail -1)
+  [ -n "$kode" ] && break
+  sleep 0.5
+done
+[ -n "$kode" ] || { echo "Layanan NAS tidak mencetak kode."; cat "$out/nas.txt"; exit 1; }
 
 adb uninstall $app >/dev/null 2>&1
 adb shell 'rm -rf /sdcard/DCIM/*'
