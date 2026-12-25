@@ -438,7 +438,7 @@ fn dibuang_lalu_dikembalikan() {
     assert_eq!(h.nas.empty_trash().unwrap(), 0);
     assert_eq!(c.trashed().unwrap().photos.len(), 1);
 
-    assert_eq!(c.restore(std::slice::from_ref(&sha)).unwrap().done, [sha.clone()]);
+    assert_eq!(c.restore(std::slice::from_ref(&sha)).unwrap().done, std::slice::from_ref(&sha));
     assert_eq!(picture(&h.dir.join("tujuan/2026")), before, "kembali ke tempat, isi, dan waktu yang sama");
     assert!(c.trashed().unwrap().photos.is_empty());
     assert_eq!(c.check(&[key_of(&a)]).unwrap()[0].path, path);
