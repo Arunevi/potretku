@@ -121,8 +121,12 @@ klik Album
 sleep 1
 klik Pengaturan
 sleep 1
-adb shell input swipe 500 1800 500 300 200
-sleep 1
+# Panjang Pengaturan berubah tiap ada bagian baru, jadi digulir sampai barisnya benar-benar tampil.
+for _ in $(seq 8); do
+  adb shell input swipe 500 1800 500 700 300
+  sleep 1
+  [ -n "$(letak "Cek versi baru")" ] && break
+done
 klik "Cek versi baru"
 ada "cek manual" "Sudah versi terbaru" 10
 shot 56-pengaturan
