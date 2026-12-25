@@ -3288,7 +3288,7 @@ dependencies = [
 
 [[package]]
 name = "potretku"
-version = "0.1.0"
+version = "0.4.1"
 dependencies = [
  "arboard",
  "drag",
@@ -3324,7 +3324,7 @@ dependencies = [
 
 [[package]]
 name = "potretku-gambar"
-version = "0.1.0"
+version = "0.4.1"
 dependencies = [
  "fast_image_resize",
  "image",
@@ -3341,7 +3341,7 @@ dependencies = [
 
 [[package]]
 name = "potretku-mesin"
-version = "0.1.0"
+version = "0.4.1"
 dependencies = [
  "axum",
  "chrono",

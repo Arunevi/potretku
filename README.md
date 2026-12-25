@@ -16,28 +16,33 @@ Di **Android**, lengkap dengan **sync ke NAS sendiri**:
 - Cari dengan kata biasa, misalnya `video Bandung 2022` atau nama orang.
 - Tema terang dan gelap, lima warna, dan pilihan mengurangi gerak.
 - Sync ke NAS: foto asli tersalin utuh ke layanan kecil di NAS sendiri, lanjut dari potongan terakhir kalau terputus, dan dicek ulang dengan SHA-256. Yang ada di HP tidak pernah dihapus, dan file di NAS tidak pernah ditimpa.
+- Foto yang hanya ada di NAS, termasuk foto lama sebelum memakai Potretku, tampil di linimasa yang sama. Ukuran sedangnya diambil saat dibuka, file aslinya baru saat diperbesar, diputar, atau dibagikan. Bisa dimatikan.
+- Menghapus di HP hanya menghapus di HP. Menghapus di NAS perintahnya terpisah, dan fotonya menunggu 30 hari di tempat sampah NAS.
 - Memperbarui diri: versi baru muncul di atas foto dan dipasang dengan sekali ketuk.
 
 Di **Mac dan Windows**, tampilannya sama dengan menu di samping:
 
 - Membaca folder mana pun di komputer, termasuk folder NAS yang dibuka lewat Finder atau Explorer. File aslinya hanya dibaca.
 - Tersambung ke layanan NAS Potretku: foto baru dan foto lama tampil bersama foto di komputer, tanpa dobel. Isinya baru diambil saat dibuka, dan foto lama di NAS tidak pernah diubah atau dihapus.
-- Album, favorit, arsip, keterangan, tanggal, dan lokasi sama di semua perangkat yang tersambung ke NAS itu.
+- Orang: wajah dicari di komputer, juga di foto yang hanya ada di NAS. Beri nama, gabungkan, betulkan, dan cari foto beberapa orang sekaligus.
+- Album, favorit, arsip, keterangan, tanggal, lokasi, dan nama orang sama di semua perangkat yang tersambung ke NAS itu.
 - Hampir semuanya bisa dengan keyboard. Tekan `?` untuk melihat pintasannya.
 - Foto diseret keluar jendela untuk menyalinnya, dan folder diseret masuk untuk menambahkannya.
 - Memperbarui diri dengan satu tombol, seperti di HP.
 
 Tanggal, lokasi, dan keterangan yang diubah hanya dicatat di Potretku, file fotonya tetap. Folder terkunci menyembunyikan foto di dalam Potretku saja: filenya tidak dienkripsi, jadi aplikasi galeri lain masih bisa melihatnya.
 
-Potretku memakai internet untuk dua hal: mengambil versi baru dari halaman Releases repo ini, dan mengirim foto ke NAS yang dipasangkan pemiliknya sendiri. Tanpa NAS, foto dan lokasinya tidak dikirim ke mana pun. Membuang dan menghapus foto selalu lewat konfirmasi Android.
+Potretku memakai internet untuk dua hal: mengambil versi baru dari halaman Releases repo ini, dan mengirim foto ke NAS yang dipasangkan pemiliknya sendiri. Tanpa NAS, foto, lokasi, dan data wajahnya tidak dikirim ke mana pun. Membuang dan menghapus foto selalu lewat konfirmasi Android.
 
 ### Pengenalan wajah
 
-Wajah dicari di HP itu sendiri. Empat puluh foto terbaru dipindai setiap aplikasinya dibuka, sisanya saat HP diisi daya, atau kapan saja lewat **Pindai sekarang**. Pencarian wajah bisa dimatikan di Pengaturan.
+Di HP, wajah dicari di HP itu sendiri. Empat puluh foto terbaru dipindai setiap aplikasinya dibuka, sisanya saat HP diisi daya, atau kapan saja lewat **Pindai sekarang**. Di komputer, pencariannya jalan di latar belakang, dan foto lama di NAS dikerjakan di sini. Pencarian wajah bisa dimatikan di Pengaturan.
+
+Kalau NAS-nya tersambung, hasil pindai, nama, dan pembetulannya disimpan juga di NAS itu, supaya satu foto cukup dipindai sekali dan orangnya sama di semua perangkat. Layanan NAS hanya menyimpannya, tidak ikut mengenali wajah.
 
 - Menemukan wajah memakai model YuNet, mengenali orangnya memakai SFace, keduanya dari [OpenCV Zoo](https://github.com/opencv/opencv_zoo). Model diperkecil ke 8 bit oleh `alat/buat_model_wajah.py` dan dihitung oleh mesin kecil di `core/src/face/net.rs`.
 - Diuji dengan 1.440 potret resmi dari 1.297 orang. Pada batas satu salah cocok per 100.000 pasangan, 98,2% pasangan orang yang sama dikenali. Itu potret studio orang dewasa. Foto anak kecil, kakak beradik yang mirip, dan wajah menyamping lebih sulit dan belum diukur.
-- Yang disimpan hanya letak wajah dan 128 angka per wajah, di indeks milik aplikasi.
+- Yang disimpan hanya letak wajah dan 128 angka per wajah, di indeks milik aplikasi, dan di NAS sendiri kalau tersambung.
 
 ## Susunan
 

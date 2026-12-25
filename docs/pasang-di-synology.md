@@ -56,7 +56,9 @@ Perangkat berikutnya dipasangkan dari HP. Kalau semua perangkat hilang, buat kod
 
 ## Foto yang dihapus
 
-Foto NAS yang dihapus dari Potretku pindah dulu ke `.potretku/sampah` di folder tujuan, dan dihapus selamanya setelah 30 hari. Sebelum itu bisa dikembalikan dari Potretku di komputer, lewat **Pengaturan**, **NAS**, **Tempat sampah NAS**. Lamanya diatur dengan `POTRETKU_SAMPAH_HARI`, dan `0` berarti tidak pernah dihapus sendiri. Foto di folder lama tidak bisa dihapus dari Potretku.
+Foto NAS yang dihapus dari Potretku pindah dulu ke `.potretku/sampah` di folder tujuan, dan dihapus selamanya setelah 30 hari. Sebelum itu bisa dikembalikan: di komputer lewat **Pengaturan**, **NAS**, **Tempat sampah NAS**, dan di HP lewat **Sync ke NAS**, **Foto di NAS**. Lamanya diatur dengan `POTRETKU_SAMPAH_HARI`, dan `0` berarti tidak pernah dihapus sendiri. Foto di folder lama tidak bisa dihapus dari Potretku.
+
+Kalau fotonya masih ada di HP yang tersambung, HP itu mengembalikannya ke NAS. Hapus juga di HP kalau memang tidak mau disimpan.
 
 ## Memperbarui
 
