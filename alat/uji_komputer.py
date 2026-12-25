@@ -99,8 +99,18 @@ def siapkan_foto(folder):
     return sum(1 for f in folder.rglob("*") if f.is_file()), khusus
 
 
-def jalankan(apl, uji, lingkungan, gambar, awal, batas):
-    """Mengembalikan laporan terakhir dari layarnya."""
+def terbuka_versi(apl):
+    """Versi aplikasi yang sedang terbuka di Windows, dan nomor prosesnya."""
+    ps = f"Get-Process Potretku -ErrorAction SilentlyContinue | Where-Object Path -eq '{apl}' | ForEach-Object {{ \"$($_.Id) $($_.MainModule.FileVersionInfo.ProductVersion)\" }}"
+    k = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, check=False).stdout.split()
+    return (int(k[0]), k[1]) if len(k) > 1 else (None, None)
+
+
+def jalankan(apl, uji, lingkungan, gambar, awal, batas, dibuka_pemasang=None):
+    """Mengembalikan laporan terakhir dari layarnya.
+
+    Pemasang Windows membuka aplikasinya tanpa setelan uji, jadi versi `dibuka_pemasang` dikenali dari prosesnya.
+    """
     kerja = pathlib.Path(tempfile.mkdtemp())
     hasil, skrip = kerja / "hasil.json", kerja / "skrip.js"
     skrip.write_text(f"self.UJI = {json.dumps(uji)};\n" + (ALAT / "uji_layar.js").read_text(encoding="utf-8"), encoding="utf-8")
@@ -110,6 +120,16 @@ def jalankan(apl, uji, lingkungan, gambar, awal, batas):
     mulai = time.time()
     while time.time() - mulai < batas:
         time.sleep(0.2)
+        if dibuka_pemasang and p.poll() is not None:
+            pid, v = terbuka_versi(apl)
+            if v == dibuka_pemasang:
+                time.sleep(4)
+                potret(str(gambar / f"{awal}-dibuka-pemasang.png"))
+                print(f"\n== Pemasang membuka lagi aplikasinya, versi {v}, setelah {time.time() - mulai:.0f} detik")
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], check=False, stdout=subprocess.DEVNULL)
+                time.sleep(2)
+                return None
+            time.sleep(1)
         if not hasil.exists():
             continue
         try:
@@ -206,7 +226,10 @@ def main():
         tolak = h["versi"] != versi and not h["langkah"]["pembaruan"]["ok"] and "rusak" in h["langkah"]["pembaruan"]["isi"]
         print("\n== Berkas dengan tanda tangan yang salah", "ditolak" if tolak else f"TIDAK DITOLAK {h}")
         daftar(tanda("tanda", str(baru), versi))
-        h = jalankan(apl, {"baru": versi, "jumlah": jumlah}, env, keluar, "baru", 240)
+        h = jalankan(apl, {"baru": versi, "jumlah": jumlah}, env, keluar, "baru", 240, versi if WIN else None)
+        if h is None:
+            # Data dan setelan lama harus tetap terbaca oleh versi barunya.
+            h = jalankan(apl, {"baru": versi, "jumlah": jumlah}, env, keluar, "sesudah", 120)
         baik = periksa("Memperbarui dari dalam aplikasi", h) and h["versi"] == versi and tolak and baik
     sys.exit(0 if baik else 1)
 
