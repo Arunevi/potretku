@@ -10,6 +10,7 @@ import datetime as dt
 import io
 import random
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -28,9 +29,23 @@ out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 r = random.Random(11)
 potret = []
+
+
+def unduh(alamat: str) -> bytes:
+    """Servernya kadang sibuk sebentar, jadi dicoba lagi dengan jeda yang makin panjang."""
+    for jeda in (2, 5, 15, 30, None):
+        try:
+            with urllib.request.urlopen(alamat, timeout=60) as f:
+                return f.read()
+        except OSError as e:
+            if jeda is None:
+                raise
+            print(f"{alamat}: {e}, dicoba lagi", file=sys.stderr)
+            time.sleep(jeda)
+
+
 for nama, kotak in ORANG.items():
-    with urllib.request.urlopen(SUMBER.format(nama), timeout=60) as f:
-        potret.append((Image.open(io.BytesIO(f.read())).convert("RGB"), kotak))
+    potret.append((Image.open(io.BytesIO(unduh(SUMBER.format(nama)))).convert("RGB"), kotak))
 catatan = []
 hari = dt.datetime(2026, 12, 23, 9, 30)
 
