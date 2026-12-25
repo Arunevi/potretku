@@ -7,11 +7,15 @@ use std::sync::Arc;
 use potretku_mesin::{Hasil, Luar, Mesin, Sumber, layanan};
 use serde_json::{Value, json};
 
+/// Peta dan huruf dipakai bersama dengan aplikasi Android.
+const BERBAGI: [&str; 2] = ["../../android/ui/src/main/assets", "../../android/app/src/main/res/font"];
+
 struct Tiruan;
 impl Luar for Tiruan {
     fn panggil(&self, nama: &str, isi: &Value) -> Option<Hasil<Value>> {
         Some(Ok(match nama {
             "versi" => json!({"versi": "0.0.0", "sistem": "uji"}),
+            "folder_lazim" => json!([]),
             "pilih_folder" => json!(std::env::var("PILIH").ok()),
             "seret" | "tunjukkan" | "buka" | "salin_gambar" => {
                 println!("luar {nama} {isi}");
@@ -34,7 +38,7 @@ async fn main() {
     }
     let m = Mesin::buka(&data, Box::new(Tiruan)).unwrap();
     m.jalankan();
-    let l = layanan::nyalakan(m, Arc::new(move |n: &str| std::fs::read(ui.join(n)).ok())).await.unwrap();
+    let l = layanan::nyalakan(m, Arc::new(move |n: &str| BERBAGI.iter().map(|b| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(b)).chain([ui.clone()]).find_map(|f| std::fs::read(f.join(n)).ok()))).await.unwrap();
     println!("{}", l.alamat);
     std::future::pending::<()>().await;
 }
