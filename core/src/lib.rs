@@ -2,6 +2,7 @@
 
 mod cluster;
 mod dates;
+mod desktop;
 mod extra;
 mod geo;
 mod library;
@@ -11,6 +12,7 @@ mod search;
 use std::fs::File;
 use std::mem::ManuallyDrop;
 
+pub use desktop::*;
 pub use extra::*;
 pub use library::*;
 pub use meta::Meta;

@@ -337,7 +337,7 @@ impl PhotoIndex {
                 folder.execute(params![m.bucket_id, m.bucket, m.path])?;
                 let day = taken.div_euclid(86_400);
                 let month = dates::civil_from_days(day).1;
-                let shot = m.path.to_lowercase().contains("screenshot") || name.to_lowercase().starts_with("screenshot");
+                let shot = is_screenshot(&m.path, name);
                 let row = match &prev {
                     Some(p) => Some((p.0, p.1 != m.modified_local || p.2 != m.size)),
                     None => lost.query_row(params![m.path, name, m.size], |r| Ok((r.get(0)?, false))).optional()?,
@@ -759,6 +759,12 @@ pub(crate) fn place_row(c: &Connection, p: Option<geo::Place>) -> Result<Option<
 fn rule_of(c: &Connection, album_id: i64) -> Result<Option<SmartRule>> {
     let r: Option<Option<String>> = c.prepare_cached("SELECT rule FROM album WHERE id = ?")?.query_row([album_id], |r| r.get(0)).optional()?;
     Ok(r.flatten().map(|r| SmartRule::parse(&r)))
+}
+
+/// Nama buatan Android, Windows, dan macOS, dalam bahasa Inggris atau Indonesia.
+fn is_screenshot(path: &str, name: &str) -> bool {
+    let (path, name) = (path.to_lowercase(), name.to_lowercase());
+    path.contains("screenshot") || ["screenshot", "screen shot", "tangkapan layar", "cuplikan layar"].iter().any(|p| name.starts_with(p))
 }
 
 /// `.trashed-1700000000-IMG_1.jpg` menjadi `IMG_1.jpg`.
