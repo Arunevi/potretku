@@ -33,7 +33,9 @@ jobs:
       - name: Bangun
         working-directory: komputer/aplikasi
         run: |
-          versi=$(sed -nE '0,/^version/s/^version = "([^"]+)".*/\1/p' ../Cargo.toml)
+          # sed di Mac tidak mengenal alamat `0,/pola/`, jadi dibaca dengan awk.
+          versi=$(awk -F'"' '/^version/ { print $2; exit }' ../Cargo.toml)
+          [ -n "$versi" ]
           mkdir -p "$RUNNER_TEMP/jadi"
           if [ "$RUNNER_OS" = macOS ]; then
             rustup target add x86_64-apple-darwin aarch64-apple-darwin
@@ -75,7 +77,7 @@ jobs:
           KEYSTORE: ${{ secrets.POTRETKU_KEYSTORE_BASE64 }}
           POTRETKU_KEY_PASSWORD: ${{ secrets.POTRETKU_KEY_PASSWORD }}
         run: |
-          versi=$(sed -nE '0,/^version/s/^version = "([^"]+)".*/\1/p' komputer/Cargo.toml)
+          versi=$(awk -F'"' '/^version/ { print $2; exit }' komputer/Cargo.toml)
           printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/kunci.p12"
           export POTRETKU_KEYSTORE="$RUNNER_TEMP/kunci.p12"
           # Aplikasi yang sudah terpasang hanya menerima kunci ini.
