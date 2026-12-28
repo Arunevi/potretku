@@ -20,7 +20,7 @@ services:
       POTRETKU_SAMPAH_HARI: "30"
     volumes:
       - ./data:/data
-      # Tempat foto baru disimpan
+      # Tempat foto baru disimpan. Semua foto di folder ini bisa dibuang dari Potretku, juga yang sudah lama ada
       - "/volume2/FOLDER/TUJUAN:/tujuan"
       # Foto lama, hanya dibaca. Boleh lebih dari satu baris, namanya bebas.
       - "/volume2/FOLDER/FOTO LAMA:/lama/Foto lama:ro"
