@@ -1,4 +1,4 @@
-# Dibangun dari akar repo: docker build -f nas/Dockerfile -t potretku-nas .
+# Dibangun dari akar repo: docker build -f nas/Dockerfile -t potretku .
 FROM rust:1-alpine AS bangun
 RUN apk add --no-cache musl-dev
 WORKDIR /repo

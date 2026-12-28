@@ -1,7 +1,9 @@
 # Potretku di Synology. Cara mengisinya ada di docs/pasang-di-synology.md.
 services:
   potretku:
-    image: ghcr.io/arunevi/potretku-nas:latest
+    # Dimuat dari file di halaman rilis, bukan diunduh dari tempat lain.
+    image: potretku:0.4.2
+    pull_policy: never
     container_name: potretku
     restart: unless-stopped
     # Akun DSM pemilik foto, dari perintah `id`. File baru akan jadi miliknya.
@@ -11,7 +13,7 @@ services:
       - "127.0.0.1:8470:8470"
     environment:
       POTRETKU_NAMA: "NAS di rumah"
-      POTRETKU_ALAMAT: "https://NAMA-NAS.NAMA-TAILNET.ts.net"
+      POTRETKU_ALAMAT: "https://NAMA-NAS.NAMA-TAILNET.ts.net:8470"
       # tahun, bulan, atau hari
       POTRETKU_SUSUNAN: "bulan"
       # Ruang disk yang selalu disisakan, dalam GB

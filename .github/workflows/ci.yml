@@ -74,9 +74,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: docker build -q -f nas/Dockerfile -t potretku-nas .
-      - run: alat/uji_image_nas.sh potretku-nas
-      - run: docker cp "$(docker create potretku-nas)":/potretku-nas .
+      - run: alat/kemas_nas.sh jadi
+      - run: docker cp "$(docker create "$(cat jadi/nama)")":/potretku-nas .
       - uses: actions/upload-artifact@v4
         with:
           name: nas

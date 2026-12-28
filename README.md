@@ -95,7 +95,9 @@ Aplikasi di HP mengecek daftar itu saat dibuka, paling sering sekali dalam enam 
 
 Untuk komputer, naikkan `version` di `komputer/Cargo.toml`, tulis catatannya, lalu jalankan alur **Rilis komputer**. Bagian `mac` dan `windows` di `terbaru.json` membawa `tanda`, tanda tangan yang dicek aplikasi sebelum memasang. Kuncinya diturunkan dari kunci APK, jadi tidak ada kunci kedua yang harus dijaga.
 
-Rilis HP dan rilis komputer berbagi satu urutan nomor versi. Halaman rilis terbaru bisa berisi salah satunya saja, sedangkan `terbaru.json` selalu memuat keduanya.
+Untuk Potretku di NAS, naikkan `version` di `nas/Cargo.toml` dan di `image` pada `nas/docker-compose.yml`, tulis catatannya, lalu jalankan alur **Rilis NAS**. Rilisnya berisi image Docker untuk Intel, AMD, dan ARM beserta SHA-256-nya. Rilis ini tidak ditandai sebagai yang terbaru, jadi alamat `terbaru.json` tetap menunjuk ke rilis HP atau komputer.
+
+HP, komputer, dan NAS berbagi satu urutan nomor versi. Halaman rilis terbaru bisa berisi satu perangkat saja, sedangkan `terbaru.json` selalu memuat HP dan komputer.
 
 ### Kunci tanda tangan
 
