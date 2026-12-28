@@ -13,7 +13,14 @@ Periksa dulu sisa ruang di volume tujuan. Potretku berhenti menerima foto kalau 
 
 ## 1. Siapkan foldernya
 
-Buat folder `/volume1/docker/potretku/data` lewat File Station. Tentukan juga folder tujuan foto baru. Kalau folder itu sudah berisi foto tahun dan bulan, foto baru masuk ke susunan yang sama, dan yang lama tidak disentuh.
+Buat folder `/volume1/docker/potretku/data` lewat File Station. Tentukan juga folder tujuan foto baru. Kalau folder itu sudah berisi foto tahun dan bulan, foto baru masuk ke susunan yang sama, dan file lama tidak ditimpa.
+
+**Folder tujuan menentukan foto mana yang bisa dihapus dari Potretku.** Semua foto di folder tujuan bisa dibuang dari HP dan komputer, termasuk yang sudah ada di sana sebelum Potretku dipasang, lalu dihapus selamanya setelah `POTRETKU_SAMPAH_HARI`. Dua pilihan yang aman untuk foto lama:
+
+- **Folder baru untuk Potretku**, dan folder foto lama dipasang ke `/lama/...` dengan `:ro`. Semuanya tetap tampil bersama di aplikasi, tapi foto lama tidak bisa dibuang dari sana.
+- **Folder foto lama sebagai tujuan**, dengan `POTRETKU_SAMPAH_HARI: "0"`. Foto yang dibuang tetap tersimpan di `.potretku/sampah` sampai kamu sendiri yang menghapusnya.
+
+Folder `data` juga menyimpan gambar kecil, jadi taruh di volume yang masih lega kalau fotonya puluhan ribu.
 
 Lewat SSH, lihat nomor akunmu:
 
@@ -74,6 +81,7 @@ Hapus project-nya, lalu jalankan `sudo tailscale serve --https=443 off`. Semua f
 
 | Yang terlihat | Artinya |
 |---|---|
+| Container Manager: "denied" atau "unauthorized" saat mengunduh | Paket `potretku-nas` di GitHub masih privat. Pemilik repo mengubahnya sekali di **Package settings**, **Change visibility** |
 | Log: "Folder tujuan tidak bisa ditulis" | Nomor di `user` salah, atau akun itu tidak punya izin tulis |
 | Log: "bukan folder yang dipakai sebelumnya" | Disk belum terpasang, atau foldernya diganti. Kalau memang diganti, jalankan `potretku-nas terima-tujuan` di terminal container |
 | HP: "NAS sedang mendata foto yang sudah ada" | Hanya di awal. Puluhan ribu file butuh beberapa menit |
