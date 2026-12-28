@@ -8,7 +8,7 @@ use potretku_nas::api;
 use potretku_nas::config::Config;
 use potretku_nas::service::Nas;
 
-const HELP: &str = "Layanan Potretku untuk NAS
+const HELP: &str = "Potretku di NAS
 
 potretku-nas                  menjalankan layanan
 potretku-nas kode             membuat kode untuk memasangkan satu perangkat
@@ -85,7 +85,7 @@ fn show_code(nas: &Nas, minutes: Option<i64>) -> Result<(), String> {
 }
 
 fn serve(cfg: Config) -> Result<(), String> {
-    println!("Potretku NAS {}", env!("CARGO_PKG_VERSION"));
+    println!("Potretku di NAS {}", env!("CARGO_PKG_VERSION"));
     println!("Foto baru disimpan di {}, disisakan {} GB", cfg.target.display(), cfg.reserve >> 30);
     for (n, _) in &cfg.old {
         println!("Foto lama, hanya dibaca: {n}");
